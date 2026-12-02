@@ -365,7 +365,14 @@
             </svg>
             <span>Copy Date</span>
           </button>
-
+            <button
+            type="button"
+            onclick="saveBannerToCalendar()"
+            class="mt-2.5 w-full flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white transition active:scale-[0.98]"
+            style="background-color: #C86D51;"
+            >
+            📅 Save to Phone Calendar
+            </button>
           <!-- Additional Matching Options -->
           <div id="other-matches-wrap" class="hidden pt-4 border-t border-dashed border-warmBorder">
             <h3 class="text-xs font-bold uppercase tracking-wider text-taupe mb-3">
@@ -3497,6 +3504,101 @@ Return ONLY a JSON array of 3 objects with keys:
     }
 
     bootstrap();
+
+    // Maps your app's time slot labels to 24-hour [startHour, endHour]
+    function getSlotHours(slotLabel = '') {
+    const s = slotLabel.toLowerCase();
+    if (s.includes('morning')) return [10, 12];
+    if (s.includes('afternoon')) return [14, 17];
+    if (s.includes('evening') || s.includes('night')) return [18, 21];
+    return [19, 21]; // default dinner time
+    }
+
+    // Formats YYYYMMDDTHHMMSS in local SG time
+    function formatCalDate(year, month, day, hour) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${year}${pad(month)}${pad(day)}T${pad(hour)}0000`;
+    }
+
+    // 1. Open Google Calendar directly
+    function openGoogleCalendar({ title, year, month, day, slotLabel, location, details }) {
+    const [startH, endH] = getSlotHours(slotLabel);
+    const start = formatCalDate(year, month, day, startH);
+    const end = formatCalDate(year, month, day, endH);
+
+    const params = new URLSearchParams({
+        action: 'TEMPLATE',
+        text: title,
+        dates: `${start}/${end}`,
+        ctz: 'Asia/Singapore',
+        location: location || 'Singapore',
+        details: details || 'Planned via our Date Planner'
+    });
+
+    window.open(`https://calendar.google.com/calendar/render?${params.toString()}`, '_blank');
+    }
+
+    // 2. Download universal .ics file (Apple Calendar / Samsung / Outlook)
+    function downloadICS({ title, year, month, day, slotLabel, location, details }) {
+    const [startH, endH] = getSlotHours(slotLabel);
+    const start = formatCalDate(year, month, day, startH);
+    const end = formatCalDate(year, month, day, endH);
+
+    const icsContent = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//SG Date Planner//EN',
+        'BEGIN:VEVENT',
+        `DTSTART;TZID=Asia/Singapore:${start}`,
+        `DTEND;TZID=Asia/Singapore:${end}`,
+        `SUMMARY:${title}`,
+        `LOCATION:${location || 'Singapore'}`,
+        `DESCRIPTION:${details || 'Planned via our Date Planner'}`,
+        'END:VEVENT',
+        'END:VCALENDAR'
+    ].join('\r\n');
+
+    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'date-plan.ics';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    }
+
+    function saveBannerToCalendar() {
+  // Find the banner heading that contains the matched date & time
+  const banner = Array.from(document.querySelectorAll('h2, h3, div')).find(
+    (el) => el.children.length === 0 && el.textContent.includes('—') && /\d{4}/.test(el.textContent)
+  );
+
+  if (!banner) {
+    alert('No mutual date matched yet!');
+    return;
+  }
+
+  // Example text: "Wednesday, December 2, 2026 — 🌙 Evening (5pm–10pm)"
+  const [datePart, slotPart = ''] = banner.textContent.split('—').map((s) => s.trim());
+  const parsed = new Date(datePart);
+
+  if (isNaN(parsed.getTime())) {
+    alert('Could not read the date from the banner.');
+    return;
+  }
+
+  downloadICS({
+    title: 'Date Night ❤️',
+    year: parsed.getFullYear(),
+    month: parsed.getMonth() + 1,
+    day: parsed.getDate(),
+    slotLabel: slotPart,
+    location: 'Singapore',
+    details: `Matched on our Date Planner (${slotPart})`
+  });
+}
   </script>
 </body>
 </html>
