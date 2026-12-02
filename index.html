@@ -512,14 +512,61 @@
         </div>
 
         <!-- Action Button -->
-        <button
-          type="button"
-          id="find-spots-btn"
-          class="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#C86D51] to-[#D99B52] hover:from-[#B35B40] hover:to-[#C68941] active:scale-[0.99] text-parchment font-bold text-sm py-3 px-5 shadow-sm shadow-[#C86D51]/25 transition cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed"
-        >
-          <span id="find-spots-btn-icon">✨</span>
-          <span id="find-spots-btn-text">Find Fresh Top 3 Spots with AI</span>
-        </button>
+        <div class="space-y-2">
+          <button
+            type="button"
+            id="find-spots-btn"
+            class="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#C86D51] to-[#D99B52] hover:from-[#B35B40] hover:to-[#C68941] active:scale-[0.99] text-parchment font-bold text-sm py-3 px-5 shadow-sm shadow-[#C86D51]/25 transition cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed"
+          >
+            <span id="find-spots-btn-icon">✨</span>
+            <span id="find-spots-btn-text">Find 3 Fresh Spots</span>
+          </button>
+
+          <!-- Optional Browser-Only Gemini API Key Settings (never committed to GitHub) -->
+          <div class="flex items-center justify-between gap-2 px-1">
+            <span id="ai-key-status" class="text-[11px] font-semibold text-taupe">
+              Live SG Map Discovery active (no key needed)
+            </span>
+            <button
+              type="button"
+              id="ai-key-toggle-btn"
+              class="text-[11px] font-bold text-terracotta hover:text-terracottaDark underline underline-offset-2 transition cursor-pointer shrink-0"
+            >
+              🔑 Optional Gemini AI Key
+            </button>
+          </div>
+
+          <div id="ai-key-panel" class="hidden rounded-2xl border border-warmBorder bg-linen/80 p-3.5 space-y-2.5 animate-enter">
+            <p class="text-[11px] text-taupe leading-relaxed">
+              Want AI-written TikTok/XHS hype &amp; must-try dishes? Paste a free Gemini API key from Google AI Studio. It is saved <strong>only in this browser</strong> (never uploaded to GitHub).
+            </p>
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                type="password"
+                id="ai-key-input"
+                placeholder="AIzaSy..."
+                autocomplete="off"
+                class="flex-1 rounded-full border border-warmBorder bg-parchment px-3.5 py-1.5 text-xs font-mono text-espresso placeholder:text-taupe/60 focus:border-terracotta outline-none"
+              />
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  id="ai-key-save-btn"
+                  class="flex-1 sm:flex-initial rounded-full bg-sage hover:bg-sageDark text-parchment text-xs font-bold px-3.5 py-1.5 transition cursor-pointer"
+                >
+                  Save Key
+                </button>
+                <button
+                  type="button"
+                  id="ai-key-clear-btn"
+                  class="rounded-full border border-warmBorder bg-parchment hover:bg-[#F9EAE3] hover:text-terracottaDark text-taupe text-xs font-bold px-3 py-1.5 transition cursor-pointer"
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
 
         <!-- Interactive Singapore Leaflet Map (OneMap SG) -->
         <div class="relative rounded-2xl overflow-hidden border border-warmBorder bg-linen">
@@ -1294,6 +1341,11 @@
         spots: [],
         sourceLabel: 'Curated SG Guide',
         loading: false,
+        seenByCombo: {}, // Tracks shown spot names per "area||cuisine" so every click finds new ones
+        osmCache: {},    // Caches live OpenStreetMap places per area for fast repeated clicks
+        liveQueueByCombo: {},    // Endless queue of unseen live spots per "area||cuisine"
+        searchCursorByCombo: {}, // Tracks which live search keyword batch to fetch next
+        batchCountByCombo: {},   // Tracks Set #1, #2, #3... for the current area + cuisine
       },
     };
 
@@ -1353,6 +1405,12 @@
       findSpotsBtn: document.getElementById('find-spots-btn'),
       findSpotsBtnIcon: document.getElementById('find-spots-btn-icon'),
       findSpotsBtnText: document.getElementById('find-spots-btn-text'),
+      aiKeyStatus: document.getElementById('ai-key-status'),
+      aiKeyToggleBtn: document.getElementById('ai-key-toggle-btn'),
+      aiKeyPanel: document.getElementById('ai-key-panel'),
+      aiKeyInput: document.getElementById('ai-key-input'),
+      aiKeySaveBtn: document.getElementById('ai-key-save-btn'),
+      aiKeyClearBtn: document.getElementById('ai-key-clear-btn'),
       mapLoadingOverlay: document.getElementById('map-loading-overlay'),
       mapLoadingText: document.getElementById('map-loading-text'),
       spotsResultsWrap: document.getElementById('spots-results-wrap'),
@@ -2328,9 +2386,12 @@
     }
 
     function buildSpotCardHtml(spot, idx, { compact = false } = {}) {
-      const srcMeta = SOURCE_BADGE_META[spot.source_platform] || SOURCE_BADGE_META['Google Reviews'];
+      const srcMeta = SOURCE_BADGE_META[spot.source_platform] || SOURCE_BADGE_META['TikTok Viral'];
       const isPicked = state.chosenSpot && state.chosenSpot.name === spot.name;
       const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${spot.name} ${spot.address || 'Singapore'}`)}`;
+      const tiktokUrl = `https://www.tiktok.com/search?q=${encodeURIComponent(`${spot.name} Singapore food`)}`;
+      const xhsUrl = `https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(`${spot.name} 新加坡`)}`;
+      const igUrl = `https://www.google.com/search?q=${encodeURIComponent(`site:instagram.com "${spot.name}" Singapore`)}`;
 
       return `
         <article class="rounded-2xl border ${isPicked ? 'border-sage bg-[#F4FAF6] ring-2 ring-[#5E8370]/20' : 'border-warmBorder bg-linen/50 hover:bg-parchment'} p-4 transition space-y-2.5">
@@ -2357,6 +2418,38 @@
           <div class="text-xs text-taupe space-y-0.5">
             <p><strong class="text-espresso">Must try:</strong> ${escapeHtml(spot.must_try)}</p>
             <p class="truncate"><strong class="text-espresso">Address:</strong> ${escapeHtml(spot.address)}</p>
+          </div>
+
+          <!-- 1-Tap Social Review Check (TikTok, Xiaohongshu, Instagram) -->
+          <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span class="text-[11px] font-bold text-taupe mr-0.5">Check reviews:</span>
+            <a
+              href="${tiktokUrl}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 rounded-full bg-espresso/90 hover:bg-espresso text-parchment text-[11px] font-bold px-2.5 py-1 transition"
+            >
+              <span>🎵</span>
+              <span>TikTok</span>
+            </a>
+            <a
+              href="${xhsUrl}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 rounded-full bg-[#FBECE7] hover:bg-[#F5DBD2] text-[#A84A32] border border-[#F0D0C5] text-[11px] font-bold px-2.5 py-1 transition"
+            >
+              <span>📕</span>
+              <span>小红书</span>
+            </a>
+            <a
+              href="${igUrl}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 rounded-full bg-[#FBF1E3] hover:bg-[#F4E3CB] text-[#9A6728] border border-[#EEDBBF] text-[11px] font-bold px-2.5 py-1 transition"
+            >
+              <span>📸</span>
+              <span>Instagram</span>
+            </a>
           </div>
 
           <div class="flex flex-wrap items-center gap-2 pt-1">
@@ -2457,6 +2550,13 @@
         state.finder.sourceLabel = state.finder.vibe === 'All Sources'
           ? 'Curated SG Guide'
           : `Curated • ${state.finder.vibe}`;
+        // Seed the seen list for this area+cuisine so "Find 3 Fresh Spots" skips these 3
+        const comboKey = `${state.finder.area}||${state.finder.cuisine}`;
+        if (!state.finder.seenByCombo[comboKey]) {
+          state.finder.seenByCombo[comboKey] = new Set();
+        }
+        state.finder.batchCountByCombo[comboKey] = 1;
+        spots.forEach((s) => state.finder.seenByCombo[comboKey].add(s.name.toLowerCase()));
         renderSpotCards();
         plotSpotsOnMap(spots, state.finder.area);
       }
@@ -2466,13 +2566,400 @@
       }
     }
 
+    // =========================================================================
+    // LIVE ENDLESS SPOT DISCOVERY (PHOTON WEB SEARCH + OVERPASS MIRRORS + AI)
+    // =========================================================================
+    const GEMINI_KEY_STORAGE = 'sg_date_planner_gemini_key';
+
+    const OVERPASS_MIRRORS = [
+      'https://overpass-api.de/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter',
+    ];
+
+    const FOOD_OSM_VALUES = new Set([
+      'restaurant', 'cafe', 'fast_food', 'food_court', 'ice_cream',
+      'bakery', 'pastry', 'confectionery', 'tea', 'coffee', 'pub', 'bar', 'marketplace'
+    ]);
+
+    // Rich Singapore search keywords per cuisine so every click can fetch fresh internet batches
+    const CUISINE_SEARCH_KEYWORDS = {
+      'Local & Hawker': ['hawker', 'chicken rice', 'laksa', 'kopitiam', 'zi char', 'bak kut teh', 'prawn noodle', 'porridge', 'nasi lemak', 'peranakan', 'wanton', 'hokkien mee'],
+      'Japanese': ['japanese', 'ramen', 'sushi', 'izakaya', 'tonkatsu', 'donburi', 'udon', 'yakitori', 'omakase', 'tempura', 'yakiniku', 'unagi'],
+      'Korean': ['korean', 'korean bbq', 'kimchi', 'jjajang', 'bibimbap', 'soontofu', 'tteokbokki', 'bingsu', 'seoul', 'fried chicken'],
+      'Chinese & Hotpot': ['chinese', 'dim sum', 'hotpot', 'steamboat', 'dumpling', 'sichuan', 'cantonese', 'mala', 'xiao long bao', 'teochew', 'roast duck', 'la mian'],
+      'Cafe & Brunch': ['cafe', 'coffee', 'brunch', 'bakery', 'croissant', 'espresso', 'roasters', 'sourdough', 'bistro', 'toast'],
+      'Western & Pasta': ['italian', 'pasta', 'pizza', 'steak', 'burger', 'french', 'bistro', 'grill', 'western', 'mexican', 'tapas', 'wine bar'],
+      'Thai & Vietnamese': ['thai', 'vietnamese', 'pho', 'banh mi', 'mookata', 'tom yum', 'pad thai', 'saigon', 'bangkok', 'isaan'],
+      'Malay & Indonesian': ['nasi padang', 'indonesian', 'malay', 'ayam penyet', 'rendang', 'satay', 'nasi lemak', 'warong', 'bebek', 'mee rebus'],
+      'Indian': ['indian', 'biryani', 'briyani', 'prata', 'tandoori', 'curry', 'naan', 'thosai', 'masala', 'murtabak'],
+      'Desserts & Matcha': ['dessert', 'gelato', 'ice cream', 'matcha', 'waffle', 'cake', 'patisserie', 'pastry', 'tart', 'bingsu', 'bubble tea'],
+    };
+
+    const AREA_SUBPLACES = {
+      'Anywhere in SG': ['Singapore', 'Bugis', 'Chinatown', 'Tiong Bahru', 'Katong', 'Holland Village', 'Serangoon'],
+      'Central / Orchard / Bugis': ['Orchard', 'Bugis', 'Somerset', 'Kampong Glam', 'Little India', 'Bras Basah'],
+      'Tanjong Pagar / Chinatown / Telok Ayer': ['Tanjong Pagar', 'Chinatown', 'Telok Ayer', 'Amoy Street', 'Maxwell', 'Duxton'],
+      'Tiong Bahru / River Valley': ['Tiong Bahru', 'River Valley', 'Robertson Quay', 'Great World', 'Havelock'],
+      'East / Joo Chiat / Katong': ['Joo Chiat', 'Katong', 'East Coast', 'Marine Parade', 'Geylang', 'Bedok'],
+      'West / Clementi / Holland V': ['Holland Village', 'Clementi', 'Chip Bee', 'Buona Vista', 'West Coast', 'Dover'],
+      'North-East / Serangoon': ['Serangoon', 'Serangoon Gardens', 'Kovan', 'Hougang', 'NEX', 'Ang Mo Kio'],
+    };
+
+    const OSM_CUISINE_PATTERNS = {
+      'Local & Hawker': /singapore|hawker|local|kopitiam|kopi|nanyang|chicken rice|laksa|bak kut|hokkien|kway teow|prawn noodle|porridge|peranakan|nonya|zi char|wanton|ban mian|nasi|rojak|satay|food_court|toast|kaya|bee hoon|mee/i,
+      'Japanese': /japanese|sushi|ramen|izakaya|udon|soba|yakitori|tonkatsu|katsu|donburi|omakase|tempura|gyoza|unagi|sashimi|teppanyaki|yakiniku|okonomiyaki|takoyaki|maki|tori|kushi/i,
+      'Korean': /korean|k-bbq|kbbq|kimchi|bulgogi|bibimbap|jjajang|jjamppong|tteokbokki|samgyeopsal|bingsu|soontofu|dakgalbi|seoul|pocha|galbi|gimbap|kimbap/i,
+      'Chinese & Hotpot': /chinese|dim_sum|dim sum|hotpot|hot pot|steamboat|cantonese|sichuan|szechuan|hunan|teochew|dumpling|xiao long bao|mala|la mian|congee|roast|peking|shanghai|hakka|noodle|claypot|seafood/i,
+      'Cafe & Brunch': /cafe|coffee|espresso|roaster|brunch|breakfast|bakery|boulangerie|patisserie|croissant|sourdough|bistro|toast|latte|brew/i,
+      'Western & Pasta': /italian|pasta|pizza|western|french|steak|grill|burger|bistro|mediterranean|spanish|tapas|mexican|taco|trattoria|osteria|european|american|brasserie|wine|bar/i,
+      'Thai & Vietnamese': /thai|vietnamese|pho|banh mi|mookata|isaan|tom yum|pad thai|saigon|hanoi|bangkok|soi|baan/i,
+      'Malay & Indonesian': /malay|indonesian|padang|nasi lemak|ayam penyet|bebek|rendang|satay|warung|warong|minang|bali|jakarta|soto|mee rebus|nasi goreng|kampong|hjh/i,
+      'Indian': /indian|curry|briyani|biryani|prata|tandoori|naan|thosai|dosa|masala|chaat|tikka|paneer|murtabak|banana leaf/i,
+      'Desserts & Matcha': /dessert|ice_cream|ice cream|gelato|matcha|houjicha|cake|pastry|waffle|tea|bingsu|sweet|chocolate|patisserie|tart|donut|doughnut|churro|creamery|warabimochi|cheesecake|bakery/i,
+    };
+
+    function getStoredGeminiKey() {
+      try {
+        return (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function updateAiKeyUI() {
+      const key = getStoredGeminiKey();
+      if (key) {
+        dom.aiKeyStatus.textContent = '✨ Gemini AI connected (saved in this browser)';
+        dom.aiKeyStatus.className = 'text-[11px] font-bold text-sageDark';
+        dom.findSpotsBtnText.textContent = 'Next 3 Fresh Spots (AI)';
+      } else {
+        dom.aiKeyStatus.textContent = 'Endless Live SG Discovery active (no key needed)';
+        dom.aiKeyStatus.className = 'text-[11px] font-semibold text-taupe';
+        dom.findSpotsBtnText.textContent = 'Next 3 Fresh Spots';
+      }
+    }
+
+    function initAiKeyControls() {
+      dom.aiKeyInput.value = getStoredGeminiKey();
+      updateAiKeyUI();
+
+      dom.aiKeyToggleBtn.addEventListener('click', () => {
+        dom.aiKeyPanel.classList.toggle('hidden');
+      });
+
+      dom.aiKeySaveBtn.addEventListener('click', () => {
+        const val = dom.aiKeyInput.value.trim();
+        if (!val) {
+          showToast('Paste a Gemini API key first, or click Remove.', 'error');
+          return;
+        }
+        try {
+          localStorage.setItem(GEMINI_KEY_STORAGE, val);
+        } catch (e) {
+          // Ignore storage errors
+        }
+        updateAiKeyUI();
+        dom.aiKeyPanel.classList.add('hidden');
+        showToast('Gemini AI key saved in this browser! ✨', 'success');
+      });
+
+      dom.aiKeyClearBtn.addEventListener('click', () => {
+        try {
+          localStorage.removeItem(GEMINI_KEY_STORAGE);
+        } catch (e) {
+          // Ignore storage errors
+        }
+        dom.aiKeyInput.value = '';
+        updateAiKeyUI();
+        showToast('Gemini AI key removed — using free Live SG Map Discovery.');
+      });
+    }
+
+    function shuffleArray(list) {
+      const arr = [...list];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    async function fetchOsmPlacesForArea(areaName) {
+      if (state.finder.osmCache[areaName]) {
+        return state.finder.osmCache[areaName];
+      }
+
+      const bounds = SG_AREA_META[areaName]?.bounds || SG_AREA_META['Central / Orchard / Bugis'].bounds;
+      const bbox = `${bounds.minLat},${bounds.minLng},${bounds.maxLat},${bounds.maxLng}`;
+      const query = `[out:json][timeout:10];(nwr["amenity"~"restaurant|cafe|fast_food|food_court|ice_cream"]["name"](${bbox});nwr["shop"~"bakery|pastry|coffee|tea|confectionery"]["name"](${bbox}););out center 400;`;
+
+      for (const endpoint of OVERPASS_MIRRORS) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 8500);
+        try {
+          const resp = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body: `data=${encodeURIComponent(query)}`,
+            signal: controller.signal,
+          });
+          if (!resp.ok) continue;
+          const json = await resp.json();
+          const elements = Array.isArray(json.elements) ? json.elements : [];
+          if (elements.length > 0) {
+            state.finder.osmCache[areaName] = elements;
+            return elements;
+          }
+        } catch (err) {
+          // Try next mirror
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      }
+      return [];
+    }
+
+    function isCoordWithinBounds(lat, lng, bounds, pad = 0.008) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+      // Always verify inside Singapore overall
+      if (lat < 1.20 || lat > 1.48 || lng < 103.60 || lng > 104.06) return false;
+      if (!bounds) return true;
+      return (
+        lat >= bounds.minLat - pad &&
+        lat <= bounds.maxLat + pad &&
+        lng >= bounds.minLng - pad &&
+        lng <= bounds.maxLng + pad
+      );
+    }
+
+    const SOCIAL_PLATFORMS_ROTATION = ['TikTok Viral', 'Xiaohongshu 小红书', 'Instagram'];
+
+    function pickSocialPlatformForSpot(vibe, seedIdx = 0) {
+      if (vibe && vibe !== 'All Sources' && SOURCE_BADGE_META[vibe]) {
+        return vibe;
+      }
+      return SOCIAL_PLATFORMS_ROTATION[Math.abs(seedIdx) % SOCIAL_PLATFORMS_ROTATION.length];
+    }
+
+    function mapOsmElementToSpot(el, areaName, cuisine, vibe = 'All Sources', seedIdx = 0) {
+      const tags = el.tags || {};
+      const name = String(tags.name || '').trim();
+      const lat = Number(el.lat ?? el.center?.lat);
+      const lng = Number(el.lon ?? el.center?.lon);
+      const rawCuisine = String(tags.cuisine || '').replace(/_/g, ' ').replace(/;/g, ', ');
+      const streetParts = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
+      const unit = tags['addr:unit'] ? `#${tags['addr:unit']}` : '';
+      const postcode = tags['addr:postcode'] ? `Singapore ${tags['addr:postcode']}` : 'Singapore';
+      const address = [streetParts, unit, postcode].filter(Boolean).join(', ') || `${areaName}, Singapore`;
+
+      const placeType = tags.amenity || tags.shop || 'eatery';
+      const amenityLabel = placeType === 'cafe' || placeType === 'coffee'
+        ? 'cosy cafe'
+        : placeType === 'ice_cream' || placeType === 'bakery' || placeType === 'pastry'
+          ? 'bakery & dessert spot'
+          : placeType === 'food_court'
+            ? 'local food spot'
+            : 'eatery';
+
+      const platform = pickSocialPlatformForSpot(vibe, seedIdx);
+      const hype = rawCuisine
+        ? `Live SG find in ${SG_AREA_META[areaName]?.short || areaName} (${rawCuisine}) — tap TikTok, 小红书, or IG below for real foodie videos & honest reviews.`
+        : `Live SG ${cuisine.toLowerCase()} ${amenityLabel} in ${SG_AREA_META[areaName]?.short || areaName} — tap TikTok, 小红书, or IG below to check recent foodie posts.`;
+
+      const mustTry = rawCuisine
+        ? `House specialties (${rawCuisine}) — see TikTok / 小红书 picks below`
+        : `Check TikTok / 小红书 / IG below for what foodies order here`;
+
+      return {
+        name,
+        area_tag: areaName,
+        area_mrt: areaName,
+        cuisine,
+        lat,
+        lng,
+        rating: 'Social Pick',
+        price_tier: placeType === 'food_court' || placeType === 'fast_food' ? '$' : '$$',
+        source_platform: platform,
+        hype_reason: hype,
+        buzz_reason: hype,
+        must_try: mustTry,
+        address,
+      };
+    }
+
+    /**
+     * Queries Photon (free OpenStreetMap-powered live internet search) for a batch of
+     * cuisine keywords + neighborhood sub-places to continuously discover new SG spots.
+     */
+    async function fetchPhotonBatch(areaName, cuisine, batchIndex, vibe = 'All Sources') {
+      const keywords = CUISINE_SEARCH_KEYWORDS[cuisine] || [cuisine];
+      const subplaces = AREA_SUBPLACES[areaName] || ['Singapore'];
+      const meta = SG_AREA_META[areaName] || SG_AREA_META['Anywhere in SG'];
+      const [centerLat, centerLng] = meta.center;
+      const bounds = meta.bounds;
+      const allowWiderPad = areaName === 'Anywhere in SG' ? 0.15 : 0.014;
+
+      // Build 3 distinct query strings for this batch index
+      const queries = [];
+      for (let i = 0; i < 3; i++) {
+        const kw = keywords[(batchIndex * 3 + i) % keywords.length];
+        const sub = subplaces[(batchIndex + i) % subplaces.length];
+        queries.push(`${kw} ${sub} Singapore`);
+      }
+
+      const fetchOne = async (qStr) => {
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 7000);
+        try {
+          const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(qStr)}&lat=${centerLat}&lon=${centerLng}&limit=25`;
+          const resp = await fetch(url, { signal: controller.signal });
+          if (!resp.ok) return [];
+          const data = await resp.json();
+          return Array.isArray(data.features) ? data.features : [];
+        } catch (err) {
+          return [];
+        } finally {
+          clearTimeout(tid);
+        }
+      };
+
+      const featureGroups = await Promise.all(queries.map(fetchOne));
+      const pattern = OSM_CUISINE_PATTERNS[cuisine];
+      const results = [];
+      const seenLocal = new Set();
+
+      for (const features of featureGroups) {
+        for (const f of features) {
+          const props = f?.properties || {};
+          const coords = f?.geometry?.coordinates || [];
+          const lng = Number(coords[0]);
+          const lat = Number(coords[1]);
+          const name = String(props.name || '').trim();
+          if (!name || name.length < 2) continue;
+
+          const lower = name.toLowerCase();
+          if (seenLocal.has(lower)) continue;
+          if (!isCoordWithinBounds(lat, lng, bounds, allowWiderPad)) continue;
+
+          const osmVal = String(props.osm_value || '').toLowerCase();
+          const osmKey = String(props.osm_key || '').toLowerCase();
+          const isFoodPoi = FOOD_OSM_VALUES.has(osmVal) || (osmKey === 'amenity' && /food|restaurant|cafe|bar|pub/.test(osmVal));
+          if (!isFoodPoi) continue;
+
+          // Keep places that match the cuisine keyword or are a direct cafe/dessert/hawker match
+          const haystack = `${name} ${osmVal} ${props.street || ''}`;
+          const matchesCuisine = !pattern
+            || pattern.test(haystack)
+            || (cuisine === 'Cafe & Brunch' && (osmVal === 'cafe' || osmVal === 'bakery'))
+            || (cuisine === 'Desserts & Matcha' && (osmVal === 'ice_cream' || osmVal === 'pastry' || osmVal === 'confectionery' || osmVal === 'tea'))
+            || (cuisine === 'Local & Hawker' && (osmVal === 'food_court' || osmVal === 'marketplace'));
+
+          if (!matchesCuisine) continue;
+
+          seenLocal.add(lower);
+          const streetLine = [props.housenumber, props.street].filter(Boolean).join(' ');
+          const postcode = props.postcode ? `Singapore ${props.postcode}` : 'Singapore';
+          const address = [streetLine, postcode].filter(Boolean).join(', ') || `${areaName}, Singapore`;
+
+          const platform = pickSocialPlatformForSpot(vibe, results.length + batchIndex);
+          const hype = `Live SG ${cuisine.toLowerCase()} find in ${meta.short || areaName} (${osmVal.replace(/_/g, ' ')}) — tap TikTok, 小红书, or IG below for real foodie reviews.`;
+          results.push({
+            name,
+            area_tag: areaName,
+            area_mrt: areaName,
+            cuisine,
+            lat,
+            lng,
+            rating: 'Social Pick',
+            price_tier: osmVal === 'food_court' || osmVal === 'fast_food' ? '$' : '$$',
+            source_platform: platform,
+            hype_reason: hype,
+            buzz_reason: hype,
+            must_try: `Tap TikTok / 小红书 / IG below to see trending dishes & honest reviews`,
+            address,
+          });
+        }
+      }
+
+      return shuffleArray(results);
+    }
+
+    async function refillLiveQueue(areaName, cuisine, excludeSet, comboKey, vibe = 'All Sources') {
+      if (!state.finder.liveQueueByCombo[comboKey]) {
+        state.finder.liveQueueByCombo[comboKey] = [];
+      }
+      const queue = state.finder.liveQueueByCombo[comboKey];
+      const cursor = state.finder.searchCursorByCombo[comboKey] || 0;
+      const queuedNames = new Set(queue.map((s) => s.name.toLowerCase()));
+
+      const pushUnique = (spots) => {
+        for (const s of spots) {
+          const lower = (s?.name || '').trim().toLowerCase();
+          if (!lower || excludeSet.has(lower) || queuedNames.has(lower)) continue;
+          queuedNames.add(lower);
+          queue.push(s);
+        }
+      };
+
+      // 1. Fetch live internet batch from Photon (fast, rotates keywords every click!)
+      const photonSpots = await fetchPhotonBatch(areaName, cuisine, cursor, vibe);
+      state.finder.searchCursorByCombo[comboKey] = cursor + 1;
+      pushUnique(photonSpots);
+
+      // 2. Also pull from Overpass OpenStreetMap SG mirrors if we still want a deeper pool
+      if (queue.length < 6) {
+        const queryArea = areaName === 'Anywhere in SG'
+          ? SG_SPECIFIC_AREAS[cursor % SG_SPECIFIC_AREAS.length]
+          : areaName;
+        const elements = await fetchOsmPlacesForArea(queryArea);
+        const pattern = OSM_CUISINE_PATTERNS[cuisine];
+        const osmMapped = [];
+
+        for (const el of elements) {
+          const name = String(el?.tags?.name || '').trim();
+          const lat = Number(el.lat ?? el.center?.lat);
+          const lng = Number(el.lon ?? el.center?.lon);
+          if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+
+          const haystack = `${name} ${el.tags.cuisine || ''} ${el.tags.amenity || ''} ${el.tags.shop || ''} ${el.tags.description || ''}`;
+          const matchesCuisine = !pattern
+            || pattern.test(haystack)
+            || (cuisine === 'Cafe & Brunch' && (el.tags.amenity === 'cafe' || el.tags.shop === 'bakery'))
+            || (cuisine === 'Desserts & Matcha' && (el.tags.amenity === 'ice_cream' || el.tags.shop === 'pastry' || el.tags.shop === 'tea'))
+            || (cuisine === 'Local & Hawker' && el.tags.amenity === 'food_court');
+
+          if (matchesCuisine) {
+            osmMapped.push(mapOsmElementToSpot(el, queryArea, cuisine, vibe, osmMapped.length + cursor));
+          }
+        }
+        pushUnique(shuffleArray(osmMapped));
+      }
+
+      // 3. If still fewer than 3 (e.g. very niche cuisine in a small area), broaden Photon query to Singapore-wide for that exact cuisine
+      if (queue.length < 3 && areaName !== 'Anywhere in SG') {
+        const sgWideSpots = await fetchPhotonBatch('Anywhere in SG', cuisine, cursor, vibe);
+        pushUnique(sgWideSpots);
+      }
+    }
+
     async function fetchFreshSpotsWithAI() {
       if (state.finder.loading) return;
 
       const cuisine = state.finder.cuisine;
       const area = state.finder.area;
       const vibe = state.finder.vibe;
-      const apiKey = '';
+      const apiKey = getStoredGeminiKey();
+      const comboKey = `${area}||${cuisine}`;
+
+      if (!state.finder.seenByCombo[comboKey]) {
+        state.finder.seenByCombo[comboKey] = new Set();
+      }
+      // Make sure currently visible spots are always excluded so we get 3 DIFFERENT shops
+      (state.finder.spots || []).forEach((s) => {
+        if (s?.name) state.finder.seenByCombo[comboKey].add(s.name.toLowerCase());
+      });
+      const excludeSet = state.finder.seenByCombo[comboKey];
+      const excludeList = Array.from(excludeSet).slice(-24);
 
       // Switch to single-area view so the Top 3 results are immediately visible
       state.finder.viewMode = 'single';
@@ -2482,84 +2969,143 @@
       state.finder.loading = true;
       dom.findSpotsBtn.disabled = true;
       dom.findSpotsBtnIcon.textContent = '⏳';
-      dom.findSpotsBtnText.textContent = `Scouting ${cuisine} in ${SG_AREA_META[area]?.short || area}...`;
+      dom.findSpotsBtnText.textContent = `Scouting next 3 ${cuisine} spots...`;
       dom.mapLoadingOverlay.classList.remove('hidden');
-      dom.mapLoadingText.textContent = `Finding Top 3 ${cuisine} spots in ${area}...`;
+      dom.mapLoadingText.textContent = `Finding next 3 ${cuisine} spots in ${SG_AREA_META[area]?.short || area}...`;
 
       try {
-        const bounds = SG_AREA_META[area]?.bounds || SG_AREA_META['Anywhere in SG'].bounds;
-        const prompt = `Suggest exactly 3 real, currently open "${cuisine}" restaurants/cafes/stalls strictly located inside "${area}", Singapore.
-Source vibe preference: ${vibe}.
+        // 1. If user saved a Gemini API key in their browser, use Gemini AI with strict exclusion list
+        if (apiKey) {
+          const bounds = SG_AREA_META[area]?.bounds || SG_AREA_META['Anywhere in SG'].bounds;
+          const excludeClause = excludeList.length > 0
+            ? `\nDO NOT repeat or suggest any of these already-shown places: ${excludeList.join(', ')}.`
+            : '';
+          const platformInstruction = vibe === 'All Sources'
+            ? 'Prioritize spots genuinely popular on TikTok Viral, Xiaohongshu 小红书, and Instagram (assign one of "TikTok Viral", "Xiaohongshu 小红书", or "Instagram" to each — avoid defaulting to Google Reviews).'
+            : `Every single spot MUST be popular on "${vibe}" and have source_platform set to "${vibe}".`;
+
+          const prompt = `Suggest exactly 3 real, currently open "${cuisine}" restaurants/cafes/stalls strictly located inside "${area}", Singapore.
+${platformInstruction}${excludeClause}
 Every single restaurant MUST strictly be "${cuisine}" cuisine and physically located inside ${area} (lat between ${bounds.minLat} and ${bounds.maxLat}, lng between ${bounds.minLng} and ${bounds.maxLng}).
 Return ONLY a JSON array of 3 objects with keys:
 "name", "area_tag", "cuisine", "lat", "lng", "rating", "price_tier" ("$"|"$$"|"$$$"|"$$$$"), "source_platform" ("TikTok Viral"|"Xiaohongshu 小红书"|"Instagram"|"Google Reviews"), "hype_reason", "must_try", "address".`;
 
-        const resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { responseMimeType: 'application/json' },
-            }),
+          const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { responseMimeType: 'application/json' },
+              }),
+            }
+          );
+
+          if (!resp.ok) throw new Error(`Gemini API status ${resp.status}`);
+          const data = await resp.json();
+          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const parsed = JSON.parse(rawText);
+
+          if (!Array.isArray(parsed) || parsed.length === 0) {
+            throw new Error('Empty AI result');
           }
-        );
 
-        if (!resp.ok) throw new Error(`API status ${resp.status}`);
-        const data = await resp.json();
-        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const parsed = JSON.parse(rawText);
+          const validated = parsed
+            .filter((s) => {
+              const lat = Number(s?.lat);
+              const lng = Number(s?.lng);
+              return (
+                s?.name &&
+                !excludeSet.has(String(s.name).toLowerCase()) &&
+                isCoordWithinBounds(lat, lng, bounds, 0.01)
+              );
+            })
+            .slice(0, 3)
+            .map((s, idx) => ({
+              ...s,
+              cuisine,
+              area_tag: area,
+              source_platform: vibe === 'All Sources'
+                ? (SOURCE_BADGE_META[s.source_platform] ? s.source_platform : pickSocialPlatformForSpot('All Sources', idx))
+                : vibe,
+              lat: Number(s.lat),
+              lng: Number(s.lng),
+            }));
 
-        if (!Array.isArray(parsed) || parsed.length === 0) {
-          throw new Error('Empty AI result');
+          if (validated.length >= 3) {
+            validated.forEach((s) => excludeSet.add(s.name.toLowerCase()));
+            const nextBatch = (state.finder.batchCountByCombo[comboKey] || 1) + 1;
+            state.finder.batchCountByCombo[comboKey] = nextBatch;
+            state.finder.spots = validated;
+            state.finder.sourceLabel = `AI • ${vibe === 'All Sources' ? 'TikTok / XHS / IG' : vibe} • Set #${nextBatch}`;
+            renderSpotCards();
+            plotSpotsOnMap(validated, area);
+            showToast(`Loaded 3 new ${cuisine} spots (Set #${nextBatch}) ✨`, 'success');
+            return;
+          }
         }
 
-        const validated = parsed
-          .filter((s) => {
-            const lat = Number(s?.lat);
-            const lng = Number(s?.lng);
-            return (
-              s?.name &&
-              Number.isFinite(lat) &&
-              Number.isFinite(lng) &&
-              lat >= bounds.minLat &&
-              lat <= bounds.maxLat &&
-              lng >= bounds.minLng &&
-              lng <= bounds.maxLng
-            );
-          })
-          .slice(0, 3)
-          .map((s) => ({
-            ...s,
-            cuisine,
-            area_tag: area,
-            lat: Number(s.lat),
-            lng: Number(s.lng),
+        // 2. Endless Free Live Internet Discovery (Photon + Overpass SG Queue)
+        if (!state.finder.liveQueueByCombo[comboKey]) {
+          state.finder.liveQueueByCombo[comboKey] = [];
+        }
+        if (state.finder.liveQueueByCombo[comboKey].length < 3) {
+          await refillLiveQueue(area, cuisine, excludeSet, comboKey, vibe);
+        }
+
+        const queue = state.finder.liveQueueByCombo[comboKey];
+        if (queue.length > 0) {
+          const next3 = queue.splice(0, 3).map((spot, idx) => ({
+            ...spot,
+            source_platform: pickSocialPlatformForSpot(vibe, idx + (state.finder.batchCountByCombo[comboKey] || 1)),
           }));
-
-        if (validated.length < 3) {
-          throw new Error('AI returned spots outside selected area');
+          next3.forEach((s) => excludeSet.add(s.name.toLowerCase()));
+          const nextBatch = (state.finder.batchCountByCombo[comboKey] || 1) + 1;
+          state.finder.batchCountByCombo[comboKey] = nextBatch;
+          state.finder.spots = next3;
+          state.finder.sourceLabel = `${vibe === 'All Sources' ? 'TikTok / XHS / IG' : vibe} • Set #${nextBatch}`;
+          renderSpotCards();
+          plotSpotsOnMap(next3, area);
+          showToast(`Loaded ${next3.length} more ${cuisine} spots (Set #${nextBatch}) 🗺️`, 'success');
+          return;
         }
 
-        state.finder.spots = validated;
-        state.finder.sourceLabel = 'AI Fresh Picks';
-        renderSpotCards();
-        plotSpotsOnMap(validated, area);
-        showToast(`Found 3 fresh ${cuisine} spots in ${SG_AREA_META[area]?.short || area}!`, 'success');
+        throw new Error('Live web queue empty');
       } catch (err) {
-        // Seamless fallback to curated SG area × cuisine database
-        const fallback = getCuratedTop3ForArea(area, cuisine, vibe);
-        state.finder.spots = fallback;
-        state.finder.sourceLabel = 'Curated SG Guide';
+        // 3. Final offline/exhausted fallback: pull unseen curated spots of the SAME cuisine across SG so it still rotates!
+        const allSameCuisineCurated = [];
+        for (const specArea of SG_SPECIFIC_AREAS) {
+          const list = AREA_CURATED_SPOTS[specArea]?.[cuisine] || [];
+          allSameCuisineCurated.push(...list);
+        }
+        let unseenCurated = shuffleArray(
+          allSameCuisineCurated.filter((s) => !excludeSet.has(s.name.toLowerCase()))
+        ).slice(0, 3);
+
+        if (unseenCurated.length === 0) {
+          // Everything has been seen — reset seen history cleanly and restart fresh
+          excludeSet.clear();
+          state.finder.searchCursorByCombo[comboKey] = 0;
+          state.finder.batchCountByCombo[comboKey] = 1;
+          unseenCurated = getCuratedTop3ForArea(area, cuisine, vibe);
+          showToast(`Cycled through all ${cuisine} spots — starting fresh from Top 3 ✨`);
+        } else {
+          const nextBatch = (state.finder.batchCountByCombo[comboKey] || 1) + 1;
+          state.finder.batchCountByCombo[comboKey] = nextBatch;
+          showToast(`Showing 3 more ${cuisine} spots around SG (Set #${nextBatch}) ✨`, 'success');
+        }
+
+        unseenCurated.forEach((s) => excludeSet.add(s.name.toLowerCase()));
+        state.finder.spots = unseenCurated;
+        state.finder.sourceLabel = `SG Picks • Set #${state.finder.batchCountByCombo[comboKey] || 1}`;
         renderSpotCards();
-        plotSpotsOnMap(fallback, area);
-        showToast(`Showing curated Top 3 ${cuisine} spots in ${SG_AREA_META[area]?.short || area} ✨`);
+        plotSpotsOnMap(unseenCurated, unseenCurated[0]?.area_tag || area);
       } finally {
         state.finder.loading = false;
         dom.findSpotsBtn.disabled = false;
         dom.findSpotsBtnIcon.textContent = '✨';
-        dom.findSpotsBtnText.textContent = 'Find Fresh Top 3 Spots with AI';
+        updateAiKeyUI();
         dom.mapLoadingOverlay.classList.add('hidden');
       }
     }
@@ -2885,6 +3431,7 @@ Return ONLY a JSON array of 3 objects with keys:
       initDropdownsForPerson('p1');
       initDropdownsForPerson('p2');
       initFoodFinderControls();
+      initAiKeyControls();
       initFoodMap();
       refreshCuratedView();
       initFirebaseAndPlan();
