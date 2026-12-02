@@ -1744,7 +1744,9 @@
       }
     }
 
+    
     async function connectToPlan(code, { isCreatingNew = false } = {}) {
+        localStorage.setItem('last_plan_code', code);
       if (unsubscribePlan) {
         unsubscribePlan();
         unsubscribePlan = null;
@@ -1817,10 +1819,16 @@
       const params = new URLSearchParams(window.location.search);
       const urlCode = sanitizePlanCode(params.get('plan'));
       const isJoiningViaLink = urlCode.length === 6;
-      const initialCode = isJoiningViaLink ? urlCode : generatePlanCode();
+        const lastSavedCode = sanitizePlanCode(localStorage.getItem('last_plan_code') || '');
+        const initialCode = isJoiningViaLink
+        ? urlCode
+        : (lastSavedCode.length === 6 ? lastSavedCode : generatePlanCode());
+      
 
       // If joining via invite link, default active card to Partner (p2)
-      state.activeRole = isJoiningViaLink ? 'p2' : 'p1';
+      const savedRole = localStorage.getItem(`role_${initialCode}`);
+        state.activeRole = savedRole || (isJoiningViaLink ? 'p2' : 'p1');
+        localStorage.setItem(`role_${initialCode}`, state.activeRole);
       applyRoleHighlight();
 
       try {
@@ -1884,6 +1892,57 @@
       dom.p2.card.classList.toggle('border-warmBorder', isP1);
       dom.p2.activePill.classList.toggle('inline-flex', !isP1);
       dom.p2.activePill.classList.toggle('hidden', isP1);
+      // Flip "Me" and "Partner" labels based on who is viewing (keeps brown=p1, green=p2)
+        const p1Label = isP1 ? 'Me' : 'Partner';
+        const p2Label = isP1 ? 'Partner' : 'Me';
+
+        // 1. Update the top toggle buttons (preserving their colored dot spans)
+        const updateBtnLabel = (btn, text) => {
+            if (!btn) return;
+            const textNode = Array.from(btn.childNodes).find(
+            (n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim()
+            );
+            if (textNode) {
+            textNode.textContent = ` ${text}`;
+            } else {
+            const labelSpan = btn.querySelector('span:last-child');
+            if (labelSpan) labelSpan.textContent = text;
+            }
+        };
+        updateBtnLabel(dom.roleP1Btn, p1Label);
+        updateBtnLabel(dom.roleP2Btn, p2Label);
+
+        // 2. Update the card heading & subtitle directly inside each card
+        const updateCardText = (card, label) => {
+            if (!card) return;
+            const heading = card.querySelector('h2, h3');
+            if (heading) {
+            heading.textContent = label === 'Me' ? 'My Availability' : "Partner's Availability";
+            }
+            const subtitle = Array.from(card.querySelectorAll('p')).find((p) =>
+            p.textContent.includes('free times')
+            );
+            if (subtitle) {
+            subtitle.innerHTML =
+                label === 'Me'
+                ? 'Live view of <strong>your</strong> free times.'
+                : "Live view of <strong>Partner</strong>'s free times.";
+            }
+        };
+        updateCardText(dom.p1.card, p1Label);
+        updateCardText(dom.p2.card, p2Label);
+
+        // 3. Fix "OUR NOTEBOOK LABELS" so it doesn't show "Me Partner" / "Partner Me"
+        const updateNotebookLabel = (inputEl, label) => {
+            if (!inputEl) return;
+            inputEl.value = label;
+            const prefix = inputEl.previousElementSibling;
+            if (prefix && (prefix.textContent.trim() === 'Me' || prefix.textContent.trim() === 'Partner')) {
+            prefix.textContent = label === 'Me' ? 'You' : 'Them';
+            }
+        };
+        updateNotebookLabel(dom.p1.nameInput, p1Label);
+        updateNotebookLabel(dom.p2.nameInput, p2Label);
     }
 
     function renderNames() {
