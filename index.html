@@ -1,0 +1,3122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Our Date Planner</title>
+
+  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet.js CSS & JS for Interactive Singapore Food Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            body: ['Inter', '"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+          },
+          boxShadow: {
+            card: '0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px -4px rgba(15, 23, 42, 0.06)',
+            'card-hover': '0 4px 12px rgba(15, 23, 42, 0.06), 0 12px 28px -6px rgba(15, 23, 42, 0.09)',
+            activeRose: '0 0 0 2px rgba(244, 63, 94, 0.35), 0 12px 28px -6px rgba(244, 63, 94, 0.14)',
+            activeIndigo: '0 0 0 2px rgba(99, 102, 241, 0.35), 0 12px 28px -6px rgba(99, 102, 241, 0.14)',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Warm off-white background (#F7F6F9) with subtle rose & indigo ambiance */
+    body {
+      font-family: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      background-color: #F7F6F9;
+      background-image:
+        radial-gradient(at 0% 0%, rgba(251, 113, 133, 0.08) 0px, transparent 48%),
+        radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.08) 0px, transparent 48%);
+      min-height: 100vh;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+    }
+
+    /* Custom sleek dropdown chevron */
+    select.form-select {
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2364748b' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 0.75rem center;
+      background-size: 0.95rem;
+      padding-right: 2.2rem;
+    }
+
+    /* Smooth micro-animations */
+    @keyframes slideFadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes gentleShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-5px); }
+      40% { transform: translateX(5px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(3px); }
+    }
+
+    .animate-enter {
+      animation: slideFadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .animate-shake {
+      animation: gentleShake 0.35s ease;
+    }
+
+    /* Custom Leaflet Numbered Map Markers & Popups */
+    .sg-map-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      background: linear-gradient(135deg, #f43f5e, #6366f1);
+      color: #ffffff;
+      font-family: 'Plus Jakarta Sans', Inter, sans-serif;
+      font-weight: 800;
+      font-size: 13px;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 6px 14px rgba(15, 23, 42, 0.28);
+      transition: transform 0.2s ease;
+    }
+
+    .sg-map-pin:hover {
+      transform: scale(1.12);
+    }
+
+    .sg-map-pin.is-picked {
+      background: linear-gradient(135deg, #10b981, #059669);
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.28), 0 6px 14px rgba(15, 23, 42, 0.28);
+    }
+
+    .leaflet-popup-content-wrapper {
+      border-radius: 14px !important;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.16) !important;
+      font-family: 'Inter', 'Plus Jakarta Sans', system-ui, sans-serif !important;
+    }
+
+    .leaflet-popup-content {
+      margin: 12px 14px !important;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-rose-100 selection:text-rose-900">
+
+  <!-- Floating Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm pointer-events-none flex flex-col items-center gap-2"></div>
+
+  <!-- Main Single-Column Google-Forms-Style Container -->
+  <main class="w-full max-w-[680px] mx-auto px-4 py-7 sm:py-11 space-y-5">
+
+    <!-- =================================================================== -->
+    <!-- 1. HEADER CARD                                                      -->
+    <!-- =================================================================== -->
+    <header class="bg-white rounded-2xl shadow-card border border-slate-200/75 overflow-hidden">
+      <!-- Rose-to-Indigo Accent Bar -->
+      <div class="h-2.5 w-full bg-gradient-to-r from-rose-500 via-pink-500 to-indigo-500"></div>
+
+      <div class="p-6 sm:p-8">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+              Our Date Planner
+            </h1>
+            <p class="mt-1.5 text-sm sm:text-base text-slate-500 leading-relaxed">
+              Share one link, add your free times on your own devices, and see your earliest date update live.
+            </p>
+          </div>
+
+          <!-- Live Connection Status Pill -->
+          <div id="sync-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/80 shrink-0">
+            <span class="relative flex h-2 w-2">
+              <span id="sync-dot-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+              <span id="sync-dot-core" class="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+            </span>
+            <span id="sync-status-text">Connecting...</span>
+          </div>
+        </div>
+
+        <!-- Inline Editable Names (Synced Live) -->
+        <div class="mt-6 pt-5 border-t border-slate-100">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
+            Who's Planning?
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <!-- Person 1 Name -->
+            <div class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 focus-within:bg-white focus-within:border-rose-400 focus-within:ring-4 focus-within:ring-rose-100/80 transition">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>
+              <label for="p1-name" class="text-xs font-semibold text-slate-400 shrink-0">Person 1</label>
+              <input
+                type="text"
+                id="p1-name"
+                value="Me"
+                maxlength="24"
+                placeholder="Me"
+                class="w-full bg-transparent text-sm font-semibold text-slate-800 placeholder:text-slate-400 outline-none"
+              />
+            </div>
+
+            <!-- Person 2 Name -->
+            <div class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 focus-within:bg-white focus-within:border-indigo-400 focus-within:ring-4 focus-within:ring-indigo-100/80 transition">
+              <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0"></span>
+              <label for="p2-name" class="text-xs font-semibold text-slate-400 shrink-0">Person 2</label>
+              <input
+                type="text"
+                id="p2-name"
+                value="Partner"
+                maxlength="24"
+                placeholder="Partner"
+                class="w-full bg-transparent text-sm font-semibold text-slate-800 placeholder:text-slate-400 outline-none"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- 2. SHARE WITH PARTNER CARD                                          -->
+    <!-- =================================================================== -->
+    <section class="bg-white rounded-2xl shadow-card border border-slate-200/75 p-5 sm:p-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <span>🔗</span>
+            <span>Share with Partner</span>
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Send the invite link or 6-character Plan Code so you can both update this plan live.
+          </p>
+        </div>
+
+        <!-- Primary Invite Link Button -->
+        <button
+          type="button"
+          id="copy-invite-btn"
+          class="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-indigo-500 hover:from-rose-600 hover:to-indigo-600 active:scale-[0.99] text-white font-semibold text-xs sm:text-sm px-4 py-2.5 shadow-sm shadow-indigo-500/20 transition cursor-pointer shrink-0"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" />
+          </svg>
+          <span>Copy Invite Link</span>
+        </button>
+      </div>
+
+      <!-- Plan Code Row + Compact Join Code / New Plan Controls -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3.5 border-t border-slate-100">
+        <!-- Displayed 6-Char Plan Code -->
+        <div class="flex items-center gap-2.5">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Plan Code</span>
+          <button
+            type="button"
+            id="copy-code-btn"
+            title="Click to copy Plan Code"
+            class="inline-flex items-center gap-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 px-3.5 py-1.5 font-mono text-sm font-bold tracking-widest text-slate-800 transition cursor-pointer"
+          >
+            <span id="plan-code-display">------</span>
+            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Join Existing Code or Create New Plan -->
+        <div class="flex items-center gap-2">
+          <div class="flex items-center rounded-xl border border-slate-200 bg-slate-50/70 focus-within:bg-white focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100 transition overflow-hidden flex-1 sm:flex-initial">
+            <input
+              type="text"
+              id="join-code-input"
+              maxlength="6"
+              placeholder="Enter code"
+              aria-label="Enter 6-character Plan Code"
+              class="w-full sm:w-28 bg-transparent px-3 py-1.5 text-xs font-mono font-semibold uppercase tracking-wider text-slate-800 placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 outline-none"
+            />
+            <button
+              type="button"
+              id="join-code-btn"
+              class="px-3 py-1.5 bg-slate-200/70 hover:bg-indigo-500 hover:text-white text-slate-700 text-xs font-semibold transition cursor-pointer shrink-0"
+            >
+              Join
+            </button>
+          </div>
+
+          <button
+            type="button"
+            id="new-plan-btn"
+            class="rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-600 text-xs font-semibold px-3 py-1.5 transition cursor-pointer shrink-0"
+          >
+            New Plan
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 3. WHO IS FILLING THIS OUT? TOGGLE                                  -->
+    <!-- =================================================================== -->
+    <section class="bg-white rounded-2xl shadow-card border border-slate-200/75 p-4 sm:p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            Who is filling this out?
+          </p>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Select your side so your card is highlighted while you edit.
+          </p>
+        </div>
+
+        <!-- Segmented Toggle -->
+        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200/70 sm:min-w-[260px]">
+          <button
+            type="button"
+            id="role-p1-btn"
+            class="flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-bold transition cursor-pointer"
+          >
+            <span class="w-2 h-2 rounded-full bg-rose-500 shrink-0"></span>
+            <span id="role-p1-label" class="truncate">Me</span>
+          </button>
+          <button
+            type="button"
+            id="role-p2-btn"
+            class="flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-bold transition cursor-pointer"
+          >
+            <span class="w-2 h-2 rounded-full bg-indigo-500 shrink-0"></span>
+            <span id="role-p2-label" class="truncate">Partner</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 4. LIVE MATCH & EARLIEST DATE RESULT CARD                           -->
+    <!-- =================================================================== -->
+    <section id="results-section" class="space-y-4">
+
+      <!-- Celebratory Earliest Match Card -->
+      <div id="match-card" class="hidden bg-white rounded-2xl shadow-card border border-slate-200/75 overflow-hidden animate-enter">
+        <div class="bg-gradient-to-br from-rose-500 via-pink-500 to-indigo-600 p-6 sm:p-8 text-white text-center">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-sm text-xs font-semibold tracking-wide uppercase mb-3">
+            🎉 Earliest Possible Date
+          </span>
+          <p id="res-summary-line" class="text-xl sm:text-2xl font-extrabold tracking-tight"></p>
+          <p id="res-couple-note" class="mt-2.5 text-xs sm:text-sm text-white/90"></p>
+        </div>
+
+        <div class="p-5 sm:p-6 space-y-5">
+          <!-- Copy Date Button -->
+          <button
+            type="button"
+            id="copy-date-btn"
+            class="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-semibold text-sm py-3 px-5 transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            <span>Copy Date</span>
+          </button>
+
+          <!-- Additional Matching Options -->
+          <div id="other-matches-wrap" class="hidden pt-4 border-t border-slate-100">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
+              Other Matching Options
+            </h3>
+            <ul id="other-matches-list" class="space-y-2"></ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Waiting / No Overlap Status Card -->
+      <div id="no-match-card" class="bg-white rounded-2xl shadow-card border border-slate-200/75 p-6 text-center">
+        <div id="no-match-icon" class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-500 flex items-center justify-center text-xl mx-auto mb-3">
+          ⏳
+        </div>
+        <h2 id="no-match-title" class="text-base sm:text-lg font-bold text-slate-900">
+          Waiting for both schedules
+        </h2>
+        <p id="no-match-text" class="mt-1.5 text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
+          Add your free slots below and share the invite link with your partner. Your earliest matching date will appear here automatically!
+        </p>
+      </div>
+
+      <!-- Confirmed Date Spot Banner (Synced Live) -->
+      <div id="confirmed-spot-banner" class="hidden bg-white rounded-2xl shadow-card border-2 border-emerald-300/90 overflow-hidden animate-enter">
+        <div class="bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-600 px-5 py-3 flex items-center justify-between gap-2 text-white">
+          <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider">
+            <span>✅</span>
+            <span>Confirmed Date Plan</span>
+          </span>
+          <button
+            type="button"
+            id="clear-chosen-spot-btn"
+            class="text-[11px] font-semibold bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-lg transition cursor-pointer"
+          >
+            Change Spot
+          </button>
+        </div>
+        <div class="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="space-y-1.5">
+            <p id="confirmed-date-line" class="text-xs font-bold uppercase tracking-wider text-emerald-700"></p>
+            <h3 id="confirmed-spot-name" class="text-lg sm:text-xl font-extrabold text-slate-900"></h3>
+            <p id="confirmed-spot-meta" class="text-xs sm:text-sm text-slate-500"></p>
+            <p id="confirmed-spot-must-try" class="text-xs text-slate-600 pt-0.5"></p>
+          </div>
+          <div class="flex sm:flex-col gap-2 shrink-0">
+            <a
+              id="confirmed-spot-gmaps"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 transition"
+            >
+              <span>📍</span>
+              <span>Google Maps</span>
+            </a>
+            <button
+              type="button"
+              id="copy-full-plan-btn"
+              class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold px-4 py-2.5 transition cursor-pointer"
+            >
+              <span>💬</span>
+              <span>Copy Plan</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mutual Cravings Banner (Synced Live) -->
+      <div id="mutual-cravings-card" class="hidden bg-gradient-to-r from-amber-50/90 via-rose-50/80 to-indigo-50/90 rounded-2xl border border-rose-200/70 p-4 sm:p-5 animate-enter">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+            <span>✨</span>
+            <span>Mutual Cravings</span>
+          </h3>
+          <span class="text-[11px] font-medium text-slate-500">Tap a cuisine to search spots below</span>
+        </div>
+        <div id="mutual-cravings-list" class="flex flex-wrap gap-2"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 4B. SG FOOD MAP FINDER CARD (TOP 3 RECOMMENDATIONS + LEAFLET MAP)   -->
+    <!-- =================================================================== -->
+    <section id="food-finder-card" class="bg-white rounded-2xl shadow-card border border-slate-200/75 overflow-hidden">
+      <div class="p-6 sm:p-7 space-y-5">
+        <!-- Header -->
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 flex items-center gap-2">
+              <span>🇸🇬</span>
+              <span>SG Food Map Finder</span>
+            </h2>
+            <p class="mt-1 text-xs sm:text-sm text-slate-500">
+              Explore Top 3 trending spots strictly inside your chosen Singapore area, or browse every area at once.
+            </p>
+          </div>
+          <span id="finder-time-hint" class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100"></span>
+        </div>
+
+        <!-- View Mode Switcher: Selected Area vs Browse Top 3 for Every Area -->
+        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200/70">
+          <button
+            type="button"
+            id="finder-mode-single-btn"
+            class="flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-bold bg-white text-slate-900 shadow-sm transition cursor-pointer"
+          >
+            <span>📍</span>
+            <span>Selected Area (Top 3)</span>
+          </button>
+          <button
+            type="button"
+            id="finder-mode-all-btn"
+            class="flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-800 transition cursor-pointer"
+          >
+            <span>🗺️</span>
+            <span>Browse All 6 Areas</span>
+          </button>
+        </div>
+
+        <!-- Controls: Cuisine & Area Dropdowns -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="finder-cuisine" class="block text-xs font-semibold text-slate-500 mb-1.5">Cuisine Type</label>
+            <select id="finder-cuisine" class="form-select w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-rose-400 focus:ring-4 focus:ring-rose-100/80 outline-none transition cursor-pointer"></select>
+          </div>
+
+          <div>
+            <label for="finder-area" class="block text-xs font-semibold text-slate-500 mb-1.5">Area in Singapore</label>
+            <select id="finder-area" class="form-select w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100/80 outline-none transition cursor-pointer"></select>
+          </div>
+        </div>
+
+        <!-- Quick-Select Area Filter Pills -->
+        <div>
+          <span class="block text-xs font-semibold text-slate-500 mb-2">Quick-Jump Area</span>
+          <div id="finder-area-pills" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <!-- Controls: Source Vibe Filter Pills -->
+        <div>
+          <span class="block text-xs font-semibold text-slate-500 mb-2">Source Vibe</span>
+          <div id="finder-vibe-group" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <!-- Action Button -->
+        <button
+          type="button"
+          id="find-spots-btn"
+          class="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 via-pink-500 to-indigo-500 hover:from-rose-600 hover:via-pink-600 hover:to-indigo-600 active:scale-[0.99] text-white font-bold text-sm py-3 px-5 shadow-sm shadow-indigo-500/20 transition cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed"
+        >
+          <span id="find-spots-btn-icon">✨</span>
+          <span id="find-spots-btn-text">Find Fresh Top 3 Spots with AI</span>
+        </button>
+
+        <!-- Interactive Singapore Leaflet Map -->
+        <div class="relative rounded-2xl overflow-hidden border border-slate-200/90 bg-slate-100">
+          <div id="sg-food-map" class="w-full h-[270px] sm:h-[320px] z-0"></div>
+          <div id="map-loading-overlay" class="hidden absolute inset-0 z-[400] bg-white/75 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2.5 text-slate-700">
+            <div class="w-8 h-8 rounded-full border-[3px] border-rose-500 border-t-transparent animate-spin"></div>
+            <p id="map-loading-text" class="text-xs sm:text-sm font-semibold">Scouting top SG food spots...</p>
+          </div>
+        </div>
+
+        <!-- Single-Area Top 3 Suggestion Cards List -->
+        <div id="spots-results-wrap" class="space-y-3">
+          <div id="spots-section-header" class="hidden flex items-center justify-between gap-2 pt-1">
+            <p id="spots-section-title" class="text-xs font-bold uppercase tracking-wider text-slate-500"></p>
+            <span id="spots-source-tag" class="text-[11px] font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full"></span>
+          </div>
+          <div id="spots-empty-state" class="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 py-6 px-4 text-center text-xs sm:text-sm text-slate-500">
+            Pick an area or cuisine above to instantly view Top 3 spots on the map.
+          </div>
+          <div id="spots-results-list" class="hidden space-y-3"></div>
+        </div>
+
+        <!-- Browse Top 3 for Every Area Overview Container -->
+        <div id="all-areas-overview" class="hidden space-y-4"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 5. AVAILABILITY CARDS CONTAINER (Orders active card first visually) -->
+    <!-- =================================================================== -->
+    <div id="cards-container" class="flex flex-col gap-5">
+
+      <!-- PERSON 1 AVAILABILITY CARD -->
+      <section id="p1-card" class="bg-white rounded-2xl shadow-card border border-slate-200/75 p-6 sm:p-7 transition-all duration-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <div class="flex items-center gap-2.5">
+            <span class="w-3 h-3 rounded-full bg-rose-500 ring-4 ring-rose-50"></span>
+            <h2 class="text-lg font-bold text-slate-900">
+              <span id="p1-title-name">Me</span>'s Availability
+            </h2>
+            <span id="p1-active-pill" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500 text-white">
+              Your Turn
+            </span>
+          </div>
+          <span id="p1-count-badge" class="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-100 px-2.5 py-1 rounded-full">
+            0 slots
+          </span>
+        </div>
+
+        <p id="p1-helper-text" class="text-xs sm:text-sm text-slate-500 mb-5">
+          Pick a year, month, day, and time of day, then click <strong>Add Free Slot</strong>.
+        </p>
+
+        <!-- 4-Dropdown Selector Grid -->
+        <div id="p1-controls" class="space-y-4">
+          <div class="grid grid-cols-2 sm:grid-cols-12 gap-3">
+            <!-- Year -->
+            <div class="col-span-1 sm:col-span-3">
+              <label for="p1-year" class="block text-xs font-semibold text-slate-500 mb-1.5">Year</label>
+              <select id="p1-year" class="form-select w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-rose-400 focus:ring-4 focus:ring-rose-100/80 outline-none transition cursor-pointer">
+                <option value="2026">2026</option>
+                <option value="2027">2027</option>
+                <option value="2028">2028</option>
+              </select>
+            </div>
+
+            <!-- Month -->
+            <div class="col-span-1 sm:col-span-4">
+              <label for="p1-month" class="block text-xs font-semibold text-slate-500 mb-1.5">Month</label>
+              <select id="p1-month" class="form-select w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-rose-400 focus:ring-4 focus:ring-rose-100/80 outline-none transition cursor-pointer"></select>
+            </div>
+
+            <!-- Day -->
+            <div class="col-span-1 sm:col-span-2">
+              <label for="p1-day" class="block text-xs font-semibold text-slate-500 mb-1.5">Day</label>
+              <select id="p1-day" class="form-select w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-rose-400 focus:ring-4 focus:ring-rose-100/80 outline-none transition cursor-pointer"></select>
+            </div>
+
+            <!-- Time of Day -->
+            <div class="col-span-1 sm:col-span-3">
+              <label for="p1-time" class="block text-xs font-semibold text-slate-500 mb-1.5">Time</label>
+              <select id="p1-time" class="form-select w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-rose-400 focus:ring-4 focus:ring-rose-100/80 outline-none transition cursor-pointer">
+                <option value="Morning">Morning (9am–12pm)</option>
+                <option value="Noon">Noon (12pm–5pm)</option>
+                <option value="Evening">Evening (5pm–10pm)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Inline Duplicate Warning -->
+          <p id="p1-warning" class="hidden text-xs font-medium text-rose-600"></p>
+
+          <!-- Add Free Slot Button -->
+          <button
+            type="button"
+            id="p1-add-btn"
+            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-rose-500 hover:bg-rose-600 active:scale-[0.99] text-white font-semibold text-sm px-5 py-2.5 shadow-sm shadow-rose-500/20 transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            Add Free Slot
+          </button>
+        </div>
+
+        <!-- Added Slots List -->
+        <div class="mt-5 pt-4 border-t border-slate-100">
+          <div id="p1-empty" class="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 py-5 px-4 text-center text-xs sm:text-sm text-slate-400">
+            No free slots added yet.
+          </div>
+          <ul id="p1-slots-list" class="hidden flex-wrap gap-2"></ul>
+        </div>
+
+        <!-- Person 1 Singapore Cuisine Preferences -->
+        <div class="mt-5 pt-4 border-t border-slate-100">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              What are you craving in SG?
+            </p>
+            <span id="p1-cuisine-count" class="text-[11px] font-semibold text-rose-600">0 selected</span>
+          </div>
+          <div id="p1-cuisines-grid" class="flex flex-wrap gap-2"></div>
+        </div>
+      </section>
+
+      <!-- PERSON 2 AVAILABILITY CARD -->
+      <section id="p2-card" class="bg-white rounded-2xl shadow-card border border-slate-200/75 p-6 sm:p-7 transition-all duration-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <div class="flex items-center gap-2.5">
+            <span class="w-3 h-3 rounded-full bg-indigo-500 ring-4 ring-indigo-50"></span>
+            <h2 class="text-lg font-bold text-slate-900">
+              <span id="p2-title-name">Partner</span>'s Availability
+            </h2>
+            <span id="p2-active-pill" class="hidden items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500 text-white">
+              Your Turn
+            </span>
+          </div>
+          <span id="p2-count-badge" class="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-1 rounded-full">
+            0 slots
+          </span>
+        </div>
+
+        <p id="p2-helper-text" class="text-xs sm:text-sm text-slate-500 mb-5">
+          Live view of <span id="p2-sub-name" class="font-medium text-slate-700">Partner</span>'s free times.
+        </p>
+
+        <!-- 4-Dropdown Selector Grid -->
+        <div id="p2-controls" class="space-y-4">
+          <div class="grid grid-cols-2 sm:grid-cols-12 gap-3">
+            <!-- Year -->
+            <div class="col-span-1 sm:col-span-3">
+              <label for="p2-year" class="block text-xs font-semibold text-slate-500 mb-1.5">Year</label>
+              <select id="p2-year" class="form-select w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100/80 outline-none transition cursor-pointer">
+                <option value="2026">2026</option>
+                <option value="2027">2027</option>
+                <option value="2028">2028</option>
+              </select>
+            </div>
+
+            <!-- Month -->
+            <div class="col-span-1 sm:col-span-4">
+              <label for="p2-month" class="block text-xs font-semibold text-slate-500 mb-1.5">Month</label>
+              <select id="p2-month" class="form-select w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100/80 outline-none transition cursor-pointer"></select>
+            </div>
+
+            <!-- Day -->
+            <div class="col-span-1 sm:col-span-2">
+              <label for="p2-day" class="block text-xs font-semibold text-slate-500 mb-1.5">Day</label>
+              <select id="p2-day" class="form-select w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100/80 outline-none transition cursor-pointer"></select>
+            </div>
+
+            <!-- Time of Day -->
+            <div class="col-span-1 sm:col-span-3">
+              <label for="p2-time" class="block text-xs font-semibold text-slate-500 mb-1.5">Time</label>
+              <select id="p2-time" class="form-select w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100/80 outline-none transition cursor-pointer">
+                <option value="Morning">Morning (9am–12pm)</option>
+                <option value="Noon">Noon (12pm–5pm)</option>
+                <option value="Evening">Evening (5pm–10pm)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Inline Duplicate Warning -->
+          <p id="p2-warning" class="hidden text-xs font-medium text-rose-600"></p>
+
+          <!-- Add Free Slot Button -->
+          <button
+            type="button"
+            id="p2-add-btn"
+            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 active:scale-[0.99] text-white font-semibold text-sm px-5 py-2.5 shadow-sm shadow-indigo-500/20 transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            Add Free Slot
+          </button>
+        </div>
+
+        <!-- Added Slots List -->
+        <div class="mt-5 pt-4 border-t border-slate-100">
+          <div id="p2-empty" class="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 py-5 px-4 text-center text-xs sm:text-sm text-slate-400">
+            Waiting for Partner to add their times...
+          </div>
+          <ul id="p2-slots-list" class="hidden flex-wrap gap-2"></ul>
+        </div>
+
+        <!-- Person 2 Singapore Cuisine Preferences -->
+        <div class="mt-5 pt-4 border-t border-slate-100">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              What are you craving in SG?
+            </p>
+            <span id="p2-cuisine-count" class="text-[11px] font-semibold text-indigo-600">0 selected</span>
+          </div>
+          <div id="p2-cuisines-grid" class="flex flex-wrap gap-2"></div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- 6. SUBTLE FOOTER WITH TWO-TAP CLEAR ALL                             -->
+    <!-- =================================================================== -->
+    <footer class="pt-2 pb-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+      <span>Our Date Planner • Real-time cloud sync</span>
+      <button
+        type="button"
+        id="clear-plan-btn"
+        class="rounded-lg px-3 py-1.5 border border-slate-200 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 text-slate-500 font-medium transition cursor-pointer"
+      >
+        Clear All Slots
+      </button>
+    </footer>
+  </main>
+
+  <!-- Firebase Modular SDK & Live Sync Application Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // CONSTANTS & CONFIGURATION
+    // =========================================================================
+    const ALLOWED_YEARS = [2026, 2027, 2028];
+    const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Excludes ambiguous 0/O, 1/I/L
+
+    const MONTHS_FULL = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+
+    const MONTHS_SHORT = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+
+    const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const DAYS_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+    const TIME_META = {
+      Morning: {
+        order: 0,
+        icon: '☀️',
+        short: 'Morning',
+        range: '9am–12pm',
+        badgeClass: 'bg-amber-50 text-amber-800 border-amber-200/80',
+      },
+      Noon: {
+        order: 1,
+        icon: '🌤️',
+        short: 'Noon',
+        range: '12pm–5pm',
+        badgeClass: 'bg-sky-50 text-sky-800 border-sky-200/80',
+      },
+      Evening: {
+        order: 2,
+        icon: '🌙',
+        short: 'Evening',
+        range: '5pm–10pm',
+        badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200/80',
+      },
+    };
+
+    // Singapore Cuisines
+    const SG_CUISINES = [
+      { id: 'Local & Hawker', icon: '🍛' },
+      { id: 'Japanese', icon: '🍣' },
+      { id: 'Korean', icon: '🍲' },
+      { id: 'Chinese & Hotpot', icon: '🥟' },
+      { id: 'Cafe & Brunch', icon: '☕' },
+      { id: 'Western & Pasta', icon: '🍝' },
+      { id: 'Thai & Vietnamese', icon: '🍜' },
+      { id: 'Malay & Indonesian', icon: '🌶️' },
+      { id: 'Indian', icon: '🫓' },
+      { id: 'Desserts & Matcha', icon: '🍵' },
+    ];
+
+    // Singapore Areas
+    const SG_AREAS = [
+      'Anywhere in SG',
+      'Central / Orchard / Bugis',
+      'Tanjong Pagar / Chinatown / Telok Ayer',
+      'Tiong Bahru / River Valley',
+      'East / Joo Chiat / Katong',
+      'West / Clementi / Holland V',
+      'North-East / Serangoon',
+    ];
+
+    const SG_SPECIFIC_AREAS = SG_AREAS.slice(1);
+
+    // Geographic centers, zoom levels, short labels, and bounding boxes for strict area validation
+    const SG_AREA_META = {
+      'Anywhere in SG': {
+        short: 'Anywhere',
+        center: [1.3400, 103.8250],
+        zoom: 11,
+        bounds: { minLat: 1.22, maxLat: 1.47, minLng: 103.62, maxLng: 104.04 },
+      },
+      'Central / Orchard / Bugis': {
+        short: 'Central / Bugis',
+        center: [1.3020, 103.8480],
+        zoom: 14,
+        bounds: { minLat: 1.286, maxLat: 1.320, minLng: 103.820, maxLng: 103.870 },
+      },
+      'Tanjong Pagar / Chinatown / Telok Ayer': {
+        short: 'Tanjong Pagar / CBD',
+        center: [1.2795, 103.8450],
+        zoom: 15,
+        bounds: { minLat: 1.268, maxLat: 1.292, minLng: 103.835, maxLng: 103.858 },
+      },
+      'Tiong Bahru / River Valley': {
+        short: 'Tiong Bahru / RV',
+        center: [1.2880, 103.8355],
+        zoom: 14,
+        bounds: { minLat: 1.276, maxLat: 1.302, minLng: 103.820, maxLng: 103.848 },
+      },
+      'East / Joo Chiat / Katong': {
+        short: 'East / Katong',
+        center: [1.3075, 103.9030],
+        zoom: 14,
+        bounds: { minLat: 1.295, maxLat: 1.335, minLng: 103.885, maxLng: 103.965 },
+      },
+      'West / Clementi / Holland V': {
+        short: 'West / Holland V',
+        center: [1.3125, 103.7945],
+        zoom: 14,
+        bounds: { minLat: 1.295, maxLat: 1.355, minLng: 103.735, maxLng: 103.815 },
+      },
+      'North-East / Serangoon': {
+        short: 'North-East / Serangoon',
+        center: [1.3610, 103.8685],
+        zoom: 14,
+        bounds: { minLat: 1.338, maxLat: 1.405, minLng: 103.848, maxLng: 103.910 },
+      },
+    };
+
+    // Source Vibes
+    const SOURCE_VIBES = [
+      { id: 'All Sources', label: 'All Sources', icon: '✨' },
+      { id: 'TikTok Viral', label: 'TikTok Viral', icon: '🎵' },
+      { id: 'Xiaohongshu 小红书', label: 'Xiaohongshu (小红书)', icon: '📕' },
+      { id: 'Instagram', label: 'Instagram', icon: '📸' },
+      { id: 'Google Reviews', label: 'Google Reviews', icon: '⭐' },
+    ];
+
+    const SOURCE_BADGE_META = {
+      'TikTok Viral': { label: 'TikTok Viral', icon: '🎵', cls: 'bg-slate-900 text-white border-slate-800' },
+      'Xiaohongshu 小红书': { label: '小红书 XHS', icon: '📕', cls: 'bg-red-50 text-red-700 border-red-200' },
+      'Instagram': { label: 'Instagram', icon: '📸', cls: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200' },
+      'Google Reviews': { label: 'Google Reviews', icon: '⭐', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+    };
+
+    // Comprehensive, Area-Specific + Cuisine-Specific Curated Singapore Dataset (180 Spots)
+    // Organized strictly by ALL 6 Singapore areas × ALL 10 cuisines (3 real spots per pair)
+    // Compact row format: [name, lat, lng, rating, price, sourceKey, hype_reason, must_try, address]
+    const SOURCE_KEY_MAP = {
+      T: 'TikTok Viral',
+      X: 'Xiaohongshu 小红书',
+      I: 'Instagram',
+      G: 'Google Reviews',
+    };
+
+    const AREA_CUISINE_RAW = {
+      'Central / Orchard / Bugis': {
+        'Local & Hawker': [
+          ['Oriental Kopi (Bugis Junction)', 1.2994, 103.8555, 4.3, '$', 'X', 'Buzzing Nanyang kopitiam drawing huge crowds for thick flaky egg tarts and crispy polo buns.', 'Signature Egg Tart & Oriental Polo Bun', '200 Victoria St, #02-50 Bugis Junction, Singapore 188021'],
+          ['Chatterbox (Hilton Singapore Orchard)', 1.3016, 103.8364, 4.4, '$$$', 'G', 'Iconic Orchard institution famed for elevated Mandarin Chicken Rice and lobster laksa.', 'Mandarin Chicken Rice & Lobster Laksa', '333 Orchard Rd, #05-03 Hilton Singapore Orchard, Singapore 238867'],
+          ['Zam Zam Restaurant', 1.3022, 103.8584, 4.3, '$', 'T', 'Century-old Kampong Glam landmark famous for sizzling stuffed murtabak and fragrant briyani.', 'Deer Murtabak & Chicken Briyani', '697-699 North Bridge Rd, Singapore 198675'],
+        ],
+        'Japanese': [
+          ['Tonkatsu by Ma Maison', 1.3021, 103.8369, 4.5, '$$', 'G', 'Orchard staple loved for ultra-crispy Mameton pork katsu with free-flow cabbage and tonjiru.', 'Rosu Katsu Set & Hire Katsu', '333A Orchard Rd, #02-35/36 Mandarin Gallery, Singapore 238897'],
+          ['Sushiro (Shaw House)', 1.3056, 103.8318, 4.4, '$$', 'T', 'Always-lively Orchard conveyor-belt sushi spot viral for seasonal fatty tuna and uni plates.', 'Otoro Sushi & Chawanmushi', '350 Orchard Rd, #03-01 Shaw House, Singapore 238868'],
+          ['Kuro Maguro (Orchard Central)', 1.3008, 103.8396, 4.5, '$$', 'I', 'Direct-from-Misaki-port tuna specialist serving thick-cut maguro sashimi bowls in Somerset.', 'Otoro Meshi & Chutoro Sashimi', '181 Orchard Rd, #04-22 Orchard Central, Singapore 238896'],
+        ],
+        'Korean': [
+          ["Ajumma's (Bugis+)", 1.2996, 103.8542, 4.4, '$$', 'T', 'Casual Korean comfort eatery in Bugis+ loved for sizzling crispy pork belly and fluffy steamed eggs.', 'Crispy Samgyeopsal & Fluffy Steamed Eggs', '201 Victoria St, #04-09 Bugis+, Singapore 188067'],
+          ['OBBA Jjajang (Orchard)', 1.3006, 103.8393, 4.4, '$$', 'X', 'Popular Korean-Chinese noodle spot famed for glossy black bean jjajangmyeon and crispy tangsuyuk.', 'Jjajangmyeon & Sweet & Sour Pork', '181 Orchard Rd, #07-04 Orchard Central, Singapore 238896'],
+          ['Pochajang (Bugis)', 1.3012, 103.8571, 4.5, '$$', 'I', 'Retro Seoul street-tent vibes in Bugis serving comforting army stew and cheesy dakgalbi.', 'Budae Jjigae & Honey Butter Fried Chicken', '470 North Bridge Rd, #01-02 Bugis Cube, Singapore 188735'],
+        ],
+        'Chinese & Hotpot': [
+          ['Haidilao Hot Pot (313@somerset)', 1.3010, 103.8384, 4.6, '$$$', 'X', 'Orchard late-night hotpot favourite celebrated on XHS for creamy tomato broth hacks and service.', 'Tomato & Mala Milk Soup with Prawn Paste', '313 Orchard Rd, #04-23/24 313@somerset, Singapore 238895'],
+          ['Beauty in The Pot (The Centrepoint)', 1.3017, 103.8400, 4.6, '$$$', 'I', 'Pink-themed Orchard collagen hotpot paradise loved for silky beauty broth and fried beancurd rolls.', 'Beauty Collagen Broth & Ebiko Prawn Paste', '176 Orchard Rd, #05-16 The Centrepoint, Singapore 238843'],
+          ['Din Tai Fung (Paragon)', 1.3036, 103.8358, 4.5, '$$', 'G', 'Reliable Orchard crowd-pleaser famous for delicate 18-fold xiao long bao and egg fried rice.', 'Pork Xiao Long Bao & Pork Chop Fried Rice', '290 Orchard Rd, #B1-03 Paragon, Singapore 238859'],
+        ],
+        'Cafe & Brunch': [
+          ['Symmetry', 1.3042, 103.8601, 4.4, '$$', 'I', 'Lush Australian-inspired all-day dining cafe in Kampong Glam known for sunny brunch vibes.', 'Symmetry Eggs Benedict & Truffle Fries', '9 Jln Kubor, #01-01, Singapore 199206'],
+          ['Bacha Coffee (ION Orchard)', 1.3040, 103.8318, 4.4, '$$$', 'X', 'Opulent Moroccan-inspired Orchard coffee room famous for gilded interiors and stuffed croissants.', '1910 Coffee & Kaya / Pistachio Croissants', '2 Orchard Turn, #01-15/16 ION Orchard, Singapore 238801'],
+          ['EarlyAfter (Bugis)', 1.3005, 103.8568, 4.5, '$$', 'T', 'Minimalist sunlit Bugis cafe trending on TikTok for thick shokupan toasts and dirty lattes.', 'Truffle Scrambled Egg Sando & Dirty Matcha', '472 North Bridge Rd, Singapore 188737'],
+        ],
+        'Western & Pasta': [
+          ['Tipo Pasta Bar', 1.3017, 103.8588, 4.5, '$$', 'T', 'Muslim-owned artisanal fresh pasta bar in Bugis where you pair handmade pasta shapes with rich sauces.', 'Royal Ragu & Pink Sauce Smoked Duck Pasta', '28 Aliwal St, #01-07, Singapore 199918'],
+          ['Supply & Demand (Orchard Gateway)', 1.3006, 103.8390, 4.4, '$$', 'G', 'Cozy modern Italian bistro in Somerset known for wood-fired pizzas and creamy garlic truffle fries.', 'Garlic Truffle Fries & Morning After Pizza', '277 Orchard Rd, #02-13/14 Orchard Gateway, Singapore 238858'],
+          ['PS.Cafe (Palais Renaissance)', 1.3065, 103.8295, 4.4, '$$$', 'I', 'Glamorous Orchard date-night icon famous for lush florals, towering cakes, and truffle shoestring fries.', 'Truffle Shoestring Fries & Spicy King Prawn Aglio Olio', '390 Orchard Rd, #02-09A Palais Renaissance, Singapore 238871'],
+        ],
+        'Thai & Vietnamese': [
+          ['Mrs Pho (Beach Road)', 1.3007, 103.8608, 4.4, '$$', 'I', 'Vibey Saigon-style eatery along Beach Road famous for slow-simmered beef pho and grilled seafood.', 'Special Beef Combo Pho & Garlic Butter Cockles', '349 Beach Rd, Singapore 199570'],
+          ['Soi 47 Thai Food (Bugis)', 1.2986, 103.8548, 4.4, '$', 'T', 'Wallet-friendly Bugis Thai gem delivering punchy tom yum, crispy seabass, and Thai milk tea.', 'Deep Fried Seabass with Thai Chili & Clear Tom Yum', '200 Victoria St, #02-52 Bugis Junction, Singapore 188021'],
+          ['Baan Ying (Royal Square / Orchard)', 1.3025, 103.8350, 4.4, '$$', 'G', 'Bangkok-born Thai comfort restaurant loved for fluffy crabmeat omelettes and fragrant basil pork.', 'Fluffy Crabmeat Omelette & Basil Minced Pork', '103 Irrawaddy Rd, #02-07 Royal Square, Singapore 329566'],
+        ],
+        'Malay & Indonesian': [
+          ['Hjh Maimunah Restaurant', 1.3025, 103.8576, 4.4, '$', 'G', 'Michelin Bib Gourmand Kampong Glam institution serving over 40 traditional Nasi Padang dishes.', 'Beef Rendang, Tahu Telur & Siput Sedut', '11 Jln Pisang, Singapore 199078'],
+          ['Bebek Goreng Pak Ndut (Lucky Plaza)', 1.3043, 103.8339, 4.4, '$', 'T', 'Orchard legend famous for ultra-crispy Indonesian smashed duck paired with fiery sambal.', 'Original Crispy Fried Duck & Tahu Telur', '304 Orchard Rd, #01-42 Lucky Plaza, Singapore 238863'],
+          ['Warong Nasi Pariaman', 1.3023, 103.8588, 4.4, '$', 'I', 'Singapore’s oldest Nasi Padang stall in Kampong Glam prized for smoky charcoal-grilled ayam bakar.', 'Ayam Bakar, Beef Rendang & Sambal Goreng', '738 North Bridge Rd, Singapore 198706'],
+        ],
+        'Indian': [
+          ['The Banana Leaf Apolo', 1.3065, 103.8515, 4.3, '$$', 'G', 'Iconic Little India dining room ladling fragrant curries and basmati rice onto fresh banana leaves.', 'Signature Fish Head Curry & Garlic Naan', '54 Race Course Rd, Singapore 218564'],
+          ['Muthu’s Curry (Race Course Rd)', 1.3080, 103.8529, 4.4, '$$', 'X', 'Heritage South Indian flagship celebrated for rich tangy fish head curry and crispy papadum.', 'Signature Fish Head Curry & Masala Chicken', '138 Race Course Rd, #01-01, Singapore 218591'],
+          ['Bismillah Biryani (Dunlop St)', 1.3054, 103.8532, 4.4, '$', 'T', 'Michelin Bib Gourmand gem cooking authentic Dum Biryani sealed in pots with fragrant basmati.', 'Young Mutton Dum Biryani & Chicken Seekh Kebab', '50 Dunlop St, Singapore 209379'],
+        ],
+        'Desserts & Matcha': [
+          ['Matchaya (Takashimaya)', 1.3026, 103.8347, 4.5, '$$', 'T', 'Go-to Orchard tea bar viral for rich Uji matcha soft serve parfaits and silky houjicha milk.', 'Uji Matcha Soft Serve Parfait & Houjicha Warabimochi', '391 Orchard Rd, #B2-32 Ngee Ann City, Singapore 238872'],
+          ['Lady M (Orchard Central)', 1.3007, 103.8396, 4.5, '$$$', 'I', 'Chic Somerset cake boutique famous for paper-thin 20-layer handmade Mille Crêpes.', 'Green Tea Mille Crêpes & Signature Mille Crêpes', '181 Orchard Rd, #01-27 Orchard Central, Singapore 238896'],
+          ['Ah Chew Desserts (Liang Seah)', 1.2981, 103.8562, 4.4, '$', 'X', 'Classic Bugis supper dessert shop loved for chilled mango sago and warm black sesame paste.', 'Mango Sago with Pomelo & Fresh Milk Steamed Egg', '1 Liang Seah St, #01-10/11, Singapore 189022'],
+        ],
+      },
+
+      'Tanjong Pagar / Chinatown / Telok Ayer': {
+        'Local & Hawker': [
+          ['Tian Tian Hainanese Chicken Rice', 1.2803, 103.8448, 4.4, '$', 'G', 'World-famous Maxwell Food Centre stall prized for silky poached chicken and deeply fragrant rice.', 'Half Poached Chicken with Fragrant Rice', '1 Kadayanallur St, #01-10/11 Maxwell Food Centre, Singapore 069184'],
+          ['Kok Sen Restaurant', 1.2797, 103.8415, 4.4, '$$', 'X', 'Michelin Bib Gourmand zi char gem on Keong Saik Road celebrated for smoky wok hei hor fun.', 'Big Prawns Hor Fun & Claypot Yong Tau Foo', '4 Keong Saik Rd, Singapore 089112'],
+          ['Hawker Chan (Smith Street)', 1.2827, 103.8438, 4.2, '$', 'T', 'Famous Chinatown soya sauce chicken spot serving glossy braised chicken over springy noodles.', 'Soya Sauce Chicken Rice & Char Siew', '78 Smith St, Singapore 058972'],
+        ],
+        'Japanese': [
+          ['Keisuke Tonkotsu King', 1.2757, 103.8439, 4.5, '$$', 'G', 'Beloved Tanjong Pagar ramen shop serving rich pork broth with unlimited free-flow marinated eggs.', 'Tonkotsu Ramen Special All Toppings', '1 Tras Link, #01-19 Orchid Hotel, Singapore 078867'],
+          ['Rappu Handroll Bar', 1.2792, 103.8432, 4.6, '$$$', 'I', 'Intimate Duxton Road counter bar serving warm seasoned sushi rice wrapped in crisp nori piece by piece.', '6-Course Handroll Set with Yuzu Highball', '52 Duxton Rd, Singapore 089516'],
+          ['Teppei Syokudo (Orchid Hotel)', 1.2759, 103.8440, 4.5, '$$', 'T', 'Cult-favourite Tanjong Pagar kaisendon spot piled high with marinated fresh sashimi cubes.', 'Signature Kaisendon & Scallop Mentaiyaki', '1 Tras Link, #01-18 Orchid Hotel, Singapore 078867'],
+        ],
+        'Korean': [
+          ['Wang Dae Bak Korean BBQ', 1.2816, 103.8473, 4.5, '$$$', 'T', 'Charcoal-grilled K-BBQ favourite on Amoy Street famous for half-half pancakes and sizzling prime ribs.', 'Prime Rib, Pork Belly & Half-Half Pancake', '98 Amoy St, Singapore 069918'],
+          ['O.BBa BBQ (Tanjong Pagar)', 1.2775, 103.8436, 4.6, '$$$', 'X', 'Tanjong Pagar’s most talked-about K-BBQ spot praised for dry-aged pork cuts and attentive grilling.', 'Dry-Aged Pork Belly & Kimchi Jjigae', '63 Tanjong Pagar Rd, Singapore 088484'],
+          ['SBCD Korean Tofu House (Tanjong Pagar)', 1.2768, 103.8458, 4.5, '$$', 'G', 'Comforting CBD spot specializing in freshly made silky soft tofu stews served with hot stone-pot rice.', 'Assorted Seafood Soontofu & LA Galbi', '7 Wallich St, #B1-01 Guoco Tower, Singapore 078884'],
+        ],
+        'Chinese & Hotpot': [
+          ['Dumpling Darlings (Amoy Street)', 1.2804, 103.8469, 4.6, '$$', 'I', 'Buzzy Telok Ayer noodle & dumpling bar adored for chewy egg noodles and creative pan-seared platters.', 'Dumpling Platter & Braised Pork Noodles', '44 Amoy St, Singapore 069870'],
+          ['Yum Cha Chinatown', 1.2832, 103.8442, 4.4, '$$', 'G', 'Classic Chinatown dim sum hall rolling out steaming bamboo baskets of har gow and custard buns.', 'Salted Egg Custard Buns & Crispy Prawn Dumplings', '20 Trengganu St, #02-01, Singapore 058479'],
+          ['Guo Fu Hotpot Steamboat', 1.2825, 103.8490, 4.5, '$$$', 'X', 'Telok Ayer hotpot favourite known for individual pots, tender sliced beef, and free-flow xiao long bao.', 'Herbal Beef Broth & Free-Flow Xiao Long Bao', '7 Wallich St, #02-01 Guoco Tower, Singapore 078884'],
+        ],
+        'Cafe & Brunch': [
+          ['Maxi Coffee Bar', 1.2810, 103.8458, 4.6, '$$', 'X', 'Minimalist Ann Siang Hill coffee bar famous on XHS for its silky Iced Cereal Milk Latte.', 'Iced Cereal Milk Latte & Honey Butter Toast', '6 Ann Siang Hill, Singapore 069787'],
+          ['Nylon Coffee Roasters', 1.2773, 103.8398, 4.7, '$', 'G', 'Beloved Everton Park specialty roastery celebrated for dialed-in espresso and friendly neighbourhood energy.', 'Flat White & Filter Coffee of the Day', '4 Everton Park, #01-40, Singapore 080004'],
+          ['Keong Saik Bakery', 1.2798, 103.8414, 4.5, '$$', 'I', 'Heritage-meets-modern bakery famous for flaky sor Hei pastries and local-inspired cruffins.', 'Sor Hei Pastry & Burnt Cheese Cruffin', '70 Bendemeer / 33 Keong Saik Rd, Singapore 089140'],
+        ],
+        'Western & Pasta': [
+          ['Birds of a Feather', 1.2819, 103.8476, 4.5, '$$$', 'X', 'Stylish Amoy Street bistro fusing contemporary Western plates with bold Sichuan peppercorn flavours.', 'Find The Chicken In The Chillies & Oriental Bolognese', '115 Amoy St, #01-01, Singapore 069935'],
+          ['Bar Cicheti', 1.2806, 103.8425, 4.6, '$$$', 'I', 'Intimate Jiak Chuan Road pasta & natural wine bar prized for handmade agnolotti and romantic lighting.', 'Cacio e Pepe & Tagliolini Al Ragu', '10 Jiak Chuan Rd, Singapore 089264'],
+          ['Pasta Brava (Craig Road)', 1.2782, 103.8423, 4.5, '$$$', 'G', 'Long-standing Tanjong Pagar Italian trattoria known for warm hospitality and rich squid ink pasta.', 'Tagliolini al Nero di Seppia & Tiramisu', '33 Craig Rd, #01-01, Singapore 089673'],
+        ],
+        'Thai & Vietnamese': [
+          ['Lerk Thai / Un-Yang-Kor-Dai', 1.2814, 103.8459, 4.5, '$$', 'G', 'Michelin Bib Gourmand Isaan Thai spot on South Bridge Road famous for white-pepper grilled chicken.', 'PenLaos Signature Grilled Chicken & Som Tum', '57 South Bridge Rd, #01-02, Singapore 058688'],
+          ['Moc Quan (Tanjong Pagar)', 1.2764, 103.8453, 4.4, '$$', 'T', 'Cozy CBD Vietnamese kitchen serving fragrant beef pho, crispy banh mi, and strong iced drip coffee.', 'Special Beef Pho & Grilled Lemongrass Pork Banh Mi', '100 Tras St, #01-06 100 AM, Singapore 079027'],
+          ['Khao Hom by Rung Mama (Telok Ayer)', 1.2812, 103.8482, 4.5, '$$', 'I', 'Vibrant Thai bistro near Telok Ayer loved for creamy crab curry and spicy mango salad.', 'Stir-Fried Crabmeat Curry & Thai Milk Tea', '118 Telok Ayer St, Singapore 068587'],
+        ],
+        'Malay & Indonesian': [
+          ['IndoChili (Zion / Telok Ayer)', 1.2799, 103.8477, 4.4, '$$', 'G', 'Halal-certified Indonesian restaurant serving refined classics from Java, Bali, and Padang.', 'Sate Ayam Madura, Tahu Telur & Beef Rendang', '54 Zion Rd / Telok Ayer St, Singapore 068600'],
+          ['Cumi Bali Indonesian Restaurant', 1.2769, 103.8442, 4.5, '$$', 'I', 'Family-run Tras Street institution serving comforting Balinese grilled squid and gado-gado since 1986.', 'Cumi Bali Grilled Squid & Sate Madura', '50 Tras St, Singapore 078989'],
+          ['Pagi Sore Indonesian Restaurant', 1.2817, 103.8484, 4.4, '$$', 'G', 'Telok Ayer staple loved for crispy tahu telor towers and fragrant Indonesian fried rice.', 'Tahu Telor & Ayam Bali', '88/90 Telok Ayer St, Singapore 048470'],
+        ],
+        'Indian': [
+          ['Jaggi’s Northern Indian Cuisine (Chinatown)', 1.2809, 103.8445, 4.4, '$', 'G', 'Hearty North Indian eatery serving rich butter chicken, palak paneer, and freshly baked tandoori naan.', 'Butter Chicken, Palak Paneer & Garlic Naan', '37 Kreta Ayer Rd, Singapore 089001'],
+          ['Kailash Parbat (Chinatown Point)', 1.2852, 103.8449, 4.3, '$$', 'T', 'Vibrant vegetarian Indian restaurant famous for tangy chaat platters and sizzling tandoori skewers.', 'Chaat Platter, Chole Bhature & Mango Lassi', '133 New Bridge Rd, #01-01 Chinatown Point, Singapore 059413'],
+          ['Revolver (Tras Street)', 1.2772, 103.8441, 4.7, '$$$$', 'I', 'Michelin-starred open-fire Indian grill on Tras Street offering unforgettable date-night tasting plates.', 'Paneer Kulchette & Fire-Grilled Seafood', '56 Tras St, Singapore 078995'],
+        ],
+        'Desserts & Matcha': [
+          ['Hvala (Craig Road)', 1.2784, 103.8424, 4.5, '$$', 'T', 'Tranquil Kyoto-inspired teahouse in Tanjong Pagar renowned for ceremonial matcha and dairy-free gelato.', 'Hana Matcha Latte & Goma Matcha Waffle', '40 Craig Rd, Singapore 089678'],
+          ['Mei Heong Yuen Dessert', 1.2830, 103.8443, 4.4, '$', 'X', 'Chinatown institution famous for pillowy snow ice ribbons and velvety hot walnut or peanut paste.', 'Mango Snow Ice & Steamed Almond Paste', '63-67 Temple St, Singapore 058611'],
+          ['Apibo / Apiari (Neil Road)', 1.2791, 103.8419, 4.6, '$$', 'I', 'Late-night Neil Road creamery adored for rich Sicilian pistachio gelato and crisp buttermilk waffles.', 'Sicilian Pistachio Gelato & Charcoal Waffle', '84 Neil Rd, Singapore 088844'],
+        ],
+      },
+
+      'Tiong Bahru / River Valley': {
+        'Local & Hawker': [
+          ["Loo's Hainanese Curry Rice", 1.2852, 103.8327, 4.4, '$', 'T', 'Heritage Tiong Bahru stall ladling fragrant Hainanese curry over crispy pork chop and braised cabbage.', 'Curry Rice with Crispy Pork Chop & Chap Chye', '71 Seng Poh Rd, #01-49, Singapore 160071'],
+          ['Boon Tong Kee (River Valley)', 1.2932, 103.8321, 4.4, '$$', 'X', 'Comforting River Valley classic famed for tender chilled poached chicken and crispy bean curd.', 'Signature Boiled Chicken & Crispy Beancurd', '425 River Valley Rd, Singapore 248324'],
+          ['Jian Bo Shui Kueh (Tiong Bahru Market)', 1.2851, 103.8324, 4.5, '$', 'G', 'Michelin Bib Gourmand hawker legend serving silky steamed rice cakes topped with savoury chye poh.', 'Chwee Kueh with Crispy Chye Poh & Chilli', '30 Seng Poh Rd, #02-05 Tiong Bahru Market, Singapore 168898'],
+        ],
+        'Japanese': [
+          ['Shin Minori Japanese Restaurant', 1.2916, 103.8427, 4.4, '$$$', 'G', 'Popular UE Square a-la-carte Japanese buffet with fresh sashimi, teppanyaki, and handrolls.', 'Salmon Sashimi, Aburi Sushi & Unagi Handroll', '81 Clemenceau Ave, #03-15/16 UE Square, Singapore 239917'],
+          ['Shirokiya (Robertson Walk)', 1.2911, 103.8414, 4.4, '$$', 'I', 'Authentic izakaya at Robertson Walk great for yakitori skewers, mentaiko tamago, and chilled sake.', 'Yakitori Platter & Mentaiko Tamagoyaki', '11 Unity St, #01-05 Robertson Walk, Singapore 237995'],
+          ['Tori-Q / Tomi Sushi (Great World)', 1.2935, 103.8318, 4.5, '$$', 'X', 'Niigata-born sushi house at Great World known for sweet Koshihikari rice and fresh seasonal nigiri.', 'Niigata Sushi Platter & Soft Shell Crab Maki', '1 Kim Seng Promenade, #01-139 Great World, Singapore 237994'],
+        ],
+        'Korean': [
+          ['Ju Shin Jung (Robertson Walk)', 1.2912, 103.8412, 4.4, '$$$', 'G', 'Long-time River Valley charcoal K-BBQ favourite with generous banchan and tender marinated galbi.', 'Marinated Beef Short Ribs & Seafood Pancake', '11 Unity St, #01-30 Robertson Walk, Singapore 237995'],
+          ['Kko Kko Na Ra (Great World)', 1.2934, 103.8320, 4.4, '$$', 'T', 'Go-to Korean fried chicken spot serving double-fried crispy wings glazed in sweet soy garlic.', 'Soy Garlic Wings & Rose Tteokbokki', '1 Kim Seng Promenade, #B1-118 Great World, Singapore 237994'],
+          ['Seoul Yummy (Tiong Bahru Plaza)', 1.2862, 103.8270, 4.3, '$$', 'I', 'Casual neighbourhood Korean dining spot offering bubbling army stews and sizzling bibimbap.', 'Army Stew & Crispy Kimchi Pancake', '302 Tiong Bahru Rd, #02-111A Tiong Bahru Plaza, Singapore 168732'],
+        ],
+        'Chinese & Hotpot': [
+          ['Por Kee Eating House', 1.2848, 103.8323, 4.4, '$$', 'G', 'Legendary Tiong Bahru zi char institution famous for sticky champagne pork ribs and cereal prawns.', 'Champagne Pork Ribs & Homemade Tofu', '69 Seng Poh Ln, #01-02, Singapore 160069'],
+          ['Imperial Treasure Cantonese Cuisine (Great World)', 1.2936, 103.8319, 4.5, '$$$', 'X', 'Refined Cantonese dining room loved for crisp roasted meats, dim sum, and double-boiled soups.', 'Crispy Roasted Pork Belly & Custard Buns', '1 Kim Seng Promenade, #02-111 Great World, Singapore 237994'],
+          ['Ting Yuan Hotpot (River Valley)', 1.2928, 103.8355, 4.5, '$$$', 'T', 'Stylish River Valley hotpot spot praised for rich pork-bone broths and fresh hand-cut beef.', 'Collagen Pork Bone Broth & Hand-Cut Beef', '432 River Valley Rd, Singapore 248329'],
+        ],
+        'Cafe & Brunch': [
+          ['Tiong Bahru Bakery (Eng Hoon)', 1.2845, 103.8339, 4.4, '$$', 'I', 'Iconic Art Deco flagship bakery in Tiong Bahru loved for flaky golden croissants and morning coffee.', 'Kouign Amann & Almond Croissant', '56 Eng Hoon St, #01-70, Singapore 160056'],
+          ['Common Man Coffee Roasters (Martin Rd)', 1.2909, 103.8384, 4.5, '$$', 'G', 'Bustling River Valley specialty coffee flagship serving hearty brunch plates and house-roasted brews.', 'Turkish Common Man Breakfast & Brioche French Toast', '22 Martin Rd, #01-00, Singapore 239058'],
+          ['PS.Cafe Petit (Tiong Bahru)', 1.2836, 103.8316, 4.4, '$$', 'X', 'Chic pocket-sized Tiong Bahru cafe great for artisanal pizzas, truffle fries, and relaxed wine dates.', 'Truffle Shoestring Fries & Margherita Pizza', '78 Guan Chuan St, #01-41, Singapore 160078'],
+        ],
+        'Western & Pasta': [
+          ['Merci Marcel (Tiong Bahru)', 1.2844, 103.8336, 4.5, '$$$', 'I', 'Sun-drenched French bistro with a glasshouse patio serving dreamy ravioles and weekend brunch.', 'Ravioles de Royans & Duck Rillettes', '56 Eng Hoon St, #01-68, Singapore 160056'],
+          ['Super Loco Robertson Quay', 1.2901, 103.8398, 4.5, '$$', 'T', 'Lively riverside Mexican cocina at Robertson Quay great for date-night tacos, elote, and margaritas.', 'Baja Fish Tacos, Mexican Street Corn & Churros', '60 Robertson Quay, #01-13 The Quayside, Singapore 238252'],
+          ['Publico Ristorante', 1.2905, 103.8388, 4.5, '$$$', 'X', 'Breezy Italian riverside dining room at Robertson Quay famous for wood-fired pizzas and pasta.', 'Tartufata Pizza & Burrata Rigatoni', '1 Nanson Rd, InterContinental Robertson Quay, Singapore 238909'],
+        ],
+        'Thai & Vietnamese': [
+          ['Co Chung (Plaza / River Valley)', 1.2932, 103.8324, 4.4, '$$', 'G', 'Warm Vietnamese kitchen serving comforting Hanoi-style pho, crispy spring rolls, and bun cha.', 'Hanoi Bun Cha & Special Beef Pho', '1 Kim Seng Promenade, #B1-112 Great World, Singapore 237994'],
+          ['Siam Kitchen (Tiong Bahru)', 1.2861, 103.8272, 4.3, '$$', 'T', 'Halal-certified Thai comfort spot serving creamy green curry, pad thai, and mango sticky rice.', 'Green Curry Chicken & Mango Sticky Rice', '302 Tiong Bahru Rd, #02-108 Tiong Bahru Plaza, Singapore 168732'],
+          ['Thanying / Patara Fine Thai (River Valley)', 1.2918, 103.8365, 4.5, '$$$', 'I', 'Elegant Thai dining near River Valley known for delicate royal recipes and fragrant pomelo salad.', 'Crispy Pomelo Salad & Massaman Beef Curry', '165 Tanjong Pagar / River Valley Rd, Singapore 238315'],
+        ],
+        'Malay & Indonesian': [
+          ['IndoChili (Zion Road)', 1.2923, 103.8312, 4.4, '$$', 'G', 'Popular River Valley Indonesian restaurant famous for crisp tahu telur and smoky grilled satay.', 'Tahu Telur, Sate Ayam Madura & Beef Rendang', '54 Zion Rd, Singapore 247779'],
+          ['Cumi Bali / Bumbu (River Valley)', 1.2927, 103.8336, 4.4, '$$', 'I', 'Cosy heritage eatery serving rich Indonesian-Peranakan curries, buah keluak, and sambal prawns.', 'Beef Rendang & Sambal Udang', '441 River Valley Rd, Singapore 248333'],
+          ['Makan Melaka (Tiong Bahru)', 1.2856, 103.8310, 4.3, '$', 'T', 'Casual Tiong Bahru favourite pairing fragrant nasi lemak and mee siam with gula melaka chendol.', 'Nasi Lemak Ayam Berempah & Gula Melaka Chendol', '302 Tiong Bahru Rd, #B1-130, Singapore 168732'],
+        ],
+        'Indian': [
+          ['Tandoori Corner (River Valley)', 1.2930, 103.8342, 4.4, '$$', 'G', 'Neighbourhood River Valley gem serving smoky clay-oven kebabs, creamy dal makhani, and garlic naan.', 'Chicken Tikka Masala & Butter Garlic Naan', '428 River Valley Rd, Singapore 248327'],
+          ['Zaffron Kitchen (Great World)', 1.2937, 103.8315, 4.5, '$$', 'I', 'Michelin Bib Gourmand modern Indian kitchen loved for dum briyani and tender tandoori platters.', 'Chicken Dum Briyani & Butter Chicken', '1 Kim Seng Promenade, #01-153 Great World, Singapore 237994'],
+          ['Prata Wala (Tiong Bahru Plaza)', 1.2863, 103.8269, 4.3, '$', 'T', 'Quick, reliable spot for crispy flaky prata, fragrant mutton briyani, and frothy teh tarik.', 'Crispy Egg Prata & Tandoori Chicken Briyani', '302 Tiong Bahru Rd, #B1-101 Tiong Bahru Plaza, Singapore 168732'],
+        ],
+        'Desserts & Matcha': [
+          ['Plain Vanilla (Tiong Bahru)', 1.2827, 103.8305, 4.5, '$$', 'X', 'Cosy Yong Siak Street bakery adored for small-batch cupcakes, brown butter tarts, and charm.', 'Salted Caramel Cupcake & Milk Chocolate Tart', '1D Yong Siak St, Singapore 168641'],
+          ['Creamier (Tiong Bahru)', 1.2839, 103.8319, 4.6, '$$', 'T', 'Beloved neighbourhood ice cream parlour serving crisp golden waffles with roasted pistachio scoops.', 'Sea Salt Gula Melaka & Roasted Pistachio Waffle', '78 Yong Siak St, #01-18, Singapore 163078'],
+          ['Tsujiri Premium (Great World)', 1.2934, 103.8317, 4.4, '$$', 'I', 'Kyoto matcha specialist at Great World offering ceremonial matcha parfaits and silky soft serve.', 'O-Matcha Parfait & Houjicha Float', '1 Kim Seng Promenade, #01-136 Great World, Singapore 237994'],
+        ],
+      },
+
+      'East / Joo Chiat / Katong': {
+        'Local & Hawker': [
+          ['328 Katong Laksa', 1.3054, 103.9037, 4.3, '$', 'T', 'Iconic Katong laksa with rich lemak coconut gravy and short-cut noodles meant to be slurped with a spoon.', 'Signature Katong Laksa & Grilled Otah', '51 East Coast Rd, Singapore 428770'],
+          ['Beach Road Prawn Noodle House', 1.3102, 103.9128, 4.4, '$', 'G', 'Beloved East Coast Road heritage eatery simmering deeply umami prawn and pork rib broth since 1986.', 'Jumbo Prawn & Pork Rib Noodles with Ngoh Hiang', '370/372 East Coast Rd, Singapore 428981'],
+          ['Chilli Padi Nonya Restaurant', 1.3119, 103.9046, 4.4, '$$', 'I', 'Authentic Peranakan dining room in Joo Chiat serving comforting heirloom dishes in heritage surroundings.', 'Ayam Buah Keluak, Babi Ponteh & Kueh Pie Tee', '11 Joo Chiat Pl, #01-03, Singapore 427744'],
+        ],
+        'Japanese': [
+          ['Kohaku Tendon (i12 Katong)', 1.3058, 103.9052, 4.4, '$$', 'G', 'Crispy golden tempura rice bowls drizzled with sweet-savoury tare sauce right in the heart of Katong.', 'Kohaku Tendon & Spicy Tendon', '112 East Coast Rd, #02-05 i12 Katong, Singapore 428802'],
+          ['Bari-Uma Ramen (Katong)', 1.3056, 103.9049, 4.5, '$$', 'T', 'Hiroshima-style ramen shop famed for rich pork-shoyu broth and thick flame-torched chashu.', 'Ajitama-Uma Ramen & Grilled Gyoza', '112 East Coast Rd, #01-15 i12 Katong, Singapore 428802'],
+          ['Sushiro (Parkway Parade)', 1.3014, 103.9051, 4.4, '$$', 'X', 'East-side conveyor-belt sushi favourite loved for fresh salmon belly, otoro, and matcha parfaits.', 'Salmon Belly Nigiri & Tempura Udon', '80 Marine Parade Rd, #B1-17 Parkway Parade, Singapore 449269'],
+        ],
+        'Korean': [
+          ['8 Korean BBQ (Katong)', 1.3061, 103.9054, 4.5, '$$$', 'I', 'Modern K-BBQ spot famed for its 8-flavour Mangalitsa pork belly tasting set and bubbling stews.', '8 Colours Pork Belly Set & Kimchi Stew', '112 East Coast Rd, #02-11 i12 Katong, Singapore 428802'],
+          ['Joo Chiat Kim Choo / Mukshidonna (East)', 1.3055, 103.9035, 4.4, '$$', 'T', 'Casual Katong Korean eatery serving bubbling cheese tteokbokki pots and crispy soy garlic chicken.', 'Cheese Tteokbokki Pot & Soy Garlic Wings', '86 East Coast Rd, #01-04 Katong Square, Singapore 428788'],
+          ['O.BBa Jjajang (East Coast)', 1.3088, 103.9095, 4.4, '$$', 'X', 'Comforting Korean-Chinese noodle house in the East loved for chewy jjajangmyeon and spicy jjamppong.', 'Jjajangmyeon & Crispy Tangsuyuk', '214 East Coast Rd, Singapore 428913'],
+        ],
+        'Chinese & Hotpot': [
+          ['Jumbo Seafood (East Coast Seafood Centre)', 1.3062, 103.9301, 4.5, '$$$', 'G', 'Iconic seaside East Coast destination famous for award-winning Chilli Crab and golden mantou buns.', 'Award-Winning Chilli Crab & Cereal Prawns', '1206 East Coast Pkwy, #01-07/08, Singapore 449883'],
+          ['Din Tai Fung (Parkway Parade)', 1.3016, 103.9054, 4.5, '$$', 'G', 'East-side favourite for delicate soup dumplings, spicy shrimp wontons, and golden egg fried rice.', 'Pork Xiao Long Bao & Oriental Salad', '80 Marine Parade Rd, #01-10 Parkway Parade, Singapore 449269'],
+          ['Mala Mala / Guo Fu (Katong)', 1.3064, 103.9044, 4.4, '$$', 'X', 'Fragrant Sichuan hotpot and xiang guo spot in Katong popular on XHS for rich mala butter broth.', 'Sichuan Mala Hotpot & Sliced Beef', '112 East Coast Rd, #02-22 i12 Katong, Singapore 428802'],
+        ],
+        'Cafe & Brunch': [
+          ['Common Man Coffee Roasters (Joo Chiat)', 1.3106, 103.9022, 4.5, '$$', 'I', 'Charming Joo Chiat shophouse cafe serving specialty brunch by day and sourdough pizza by night.', 'Common Man Full Breakfast & Sourdough Pizza', '185 Joo Chiat Rd, Singapore 427456'],
+          ['Brawn & Brains Coffee (East Coast)', 1.3079, 103.9025, 4.5, '$$', 'X', 'Warm minimalist Katong cafe praised for pillowy brioche donuts and balanced specialty espresso.', 'Oven-Baked Molten Eggs & Pistachio Cream Donut', '218 East Coast Rd, Singapore 428916'],
+          ['Hello Arigato (Joo Chiat)', 1.3122, 103.9016, 4.5, '$$', 'T', 'Viral Joo Chiat Japanese-inspired cafe famous for thick-cut Gyu Sando and rich matcha lattes.', 'Gyu Sando, Tamago Sando & Dirty Matcha', '314 Joo Chiat Rd, Singapore 427565'],
+        ],
+        'Western & Pasta': [
+          ['Forma', 1.3084, 103.9038, 4.5, '$$$', 'X', 'Acclaimed Joo Chiat trattoria specializing in rare handmade regional Italian pastas and cosy ambiance.', 'Tortellini in Brodo & Stracciatella Focaccia', '128 Tembeling Rd, Singapore 423638'],
+          ['Micro Bakery & Kitchen / Petit Pain Bistro', 1.3118, 103.9020, 4.5, '$$', 'I', 'Neighbourhood Joo Chiat gem serving rustic sourdough tartines, handmade pastas, and natural wines.', 'Burrata Tartine & Smoked Duck Carbonara', '10 Jln Serene / 315 Joo Chiat Rd, Singapore 427566'],
+          ['Al Forno (East Coast)', 1.3112, 103.9145, 4.5, '$$$', 'G', 'Singapore’s beloved East Coast Italian institution baking crisp wood-fired pizzas since 1995.', 'Pizza Al Forno & Lobster Linguine', '400 East Coast Rd, Singapore 428996'],
+        ],
+        'Thai & Vietnamese': [
+          ['Long Phung Vietnamese Cuisine', 1.3114, 103.9019, 4.4, '$', 'T', 'Always-packed Joo Chiat Vietnamese gem famous for aromatic beef pho, banh xeo, and iced coffee.', 'Special Beef Pho, Banh Xeo & Spring Rolls', '159 Joo Chiat Rd, Singapore 427436'],
+          ['Banh Mi Saigon (Joo Chiat)', 1.3127, 103.9011, 4.6, '$', 'T', 'Viral East-side banh mi bakery stuffing crackly baguettes with rich pate, cold cuts, and pickles.', 'Special Combination Banh Mi & Iced Milk Coffee', '505 Joo Chiat Rd, Singapore 427694'],
+          ['Nakhon Kitchen (Bedok / East Coast)', 1.3142, 103.9240, 4.4, '$', 'G', 'Heartland East Thai favourite serving punchy clear tom yum, pandan chicken, and mango sticky rice.', 'Clear Seafood Tom Yum & Pandan Chicken', '136 Bedok North Ave 3, #01-162, Singapore 460136'],
+        ],
+        'Malay & Indonesian': [
+          ['Hjh Maimunah (Joo Chiat)', 1.3125, 103.9012, 4.4, '$', 'G', 'Spacious East-side outlet of the Michelin Bib Gourmand Nasi Padang legend with rich traditional lauk.', 'Beef Rendang, Sundanese Chicken & Tahu Telur', '20 Joo Chiat Rd, #01-02, Singapore 427357'],
+          ['Padi @ Joo Chiat / Rumah Makan Minang', 1.3116, 103.9015, 4.4, '$$', 'I', 'Heritage Minangkabau eatery serving fragrant nasi ambeng platters and tender beef rendang.', 'Nasi Ambeng Platter & Ayam Lemak Cili Padi', '194 Joo Chiat Rd, Singapore 427465'],
+          ['Geylang Serai / Warong Kim’s (East)', 1.3164, 103.8982, 4.4, '$', 'T', 'Buzzing East-side Malay food hub famed for smoky satay, mee rebus, and crispy goreng pisang.', 'Beef Satay, Mee Rebus & Tahu Goreng', '1 Geylang Serai, Singapore 402001'],
+        ],
+        'Indian': [
+          ['Zaffron Kitchen (East Coast)', 1.3069, 103.9058, 4.5, '$$', 'G', 'Michelin Bib Gourmand Katong Indian restaurant praised for creamy butter chicken and dum briyani.', 'Butter Chicken, Garlic Naan & Mutton Briyani', '135/137 East Coast Rd, Singapore 428820'],
+          ['Mr and Mrs Mohgan’s Super Crispy Roti Prata', 1.3134, 103.9029, 4.5, '$', 'T', 'Cult-famous Joo Chiat prata master flipping paper-thin, ultra-crispy prata with tangy fish curry.', 'Crispy Plain & Egg Prata with Fish Curry', '300 Joo Chiat Rd, Tin Yeang Restaurant, Singapore 427551'],
+          ['Casuarina Curry (East Coast)', 1.3095, 103.9112, 4.3, '$', 'G', 'Casual East Coast spot serving fluffy prata, rich fish head curry, and aromatic masala thosai.', 'Fish Head Curry & Paper Thosai', '187 MacPherson / East Coast Rd, Singapore 428910'],
+        ],
+        'Desserts & Matcha': [
+          ['Birds of Paradise Gelato Boutique', 1.3059, 103.9041, 4.6, '$$', 'I', 'Botanical gelato flagship in Katong famed for aromatic herb-infused flavours in pressed thyme cones.', 'White Chrysanthemum & Spiced Pear in Thyme Cone', '63 East Coast Rd, #01-05, Singapore 428776'],
+          ['Natsu / Kōhī Roastery & Matcha (Joo Chiat)', 1.3109, 103.9021, 4.5, '$$', 'T', 'Aesthetic Joo Chiat coffee & matcha bar viral for ceremonial iced matcha lattes and sando treats.', 'Ceremonial Iced Matcha Latte & Matcha Tiramisu', '283 Joo Chiat Rd, Singapore 427537'],
+          ['Dona Manis Cake Shop (Katong)', 1.3042, 103.9012, 4.6, '$', 'X', 'Old-school Katong Shopping Centre gem baking legendary toasted-almond banana pies daily.', 'Signature Banana Pie & Chocolate Tart', '865 Mountbatten Rd, #B1-93 Katong Shopping Centre, Singapore 437844'],
+        ],
+      },
+
+      'West / Clementi / Holland V': {
+        'Local & Hawker': [
+          ['363 Katong Laksa (Holland V)', 1.3113, 103.7945, 4.3, '$', 'G', 'West-side hawker favourite serving rich, fragrant coconut laksa and crisp otah right in Holland V.', 'Signature Katong Laksa with Cockles & Otah', '29 Lor Liput, Singapore 277740'],
+          ['Soon Lee Porridge (Clementi 448)', 1.3133, 103.7646, 4.5, '$', 'T', 'Beloved Clementi Market stall ladling silky Cantonese pork porridge topped with crispy youtiao.', 'Century Egg & Pork Porridge with Youtiao', '448 Clementi Ave 3, #01-43, Singapore 120448'],
+          ['Holland Village XO Fish Head Bee Hoon', 1.3118, 103.7952, 4.4, '$$', 'X', 'Comforting West-side staple known for milky, XO-spiked fish soup with thick bee hoon and crispy fish.', 'XO Fish Head Bee Hoon & Har Cheong Gai', '19A Dover Crescent / Lor Mambong, Singapore 277680'],
+        ],
+        'Japanese': [
+          ['Ginkyo by Kinki', 1.3125, 103.7931, 4.5, '$$$', 'I', 'Sleek modern Japanese bistro at One Holland Village serving creative maki rolls, donburi, and sake.', 'Okonomi-fries, AC/DC Dynamite Maki & Wagyu Don', '7 Holland Village Way, #03-01/04 One Holland Village, Singapore 275748'],
+          ['Sanpoutei Ramen (Holland Village)', 1.3106, 103.7963, 4.5, '$$', 'G', 'Niigata-born ramen shop famed for its slow-simmered dried sardine shoyu broth and springy noodles.', 'Niigata Shoyu Ramen & Rich Toripaitan Ramen', '253 Holland Ave, #01-01, Singapore 278982'],
+          ['Keisuke Ramen (One Holland V / West)', 1.3121, 103.7935, 4.4, '$$', 'T', 'Rich Japanese ramen house in the West serving bold pork broths and crispy gyozas.', 'Tonkotsu King Ramen & Gyoza', '7 Holland Village Way, #02-12 One Holland Village, Singapore 275748'],
+        ],
+        'Korean': [
+          ['Wang Dae Bak Korean BBQ (Holland V)', 1.3110, 103.7953, 4.5, '$$$', 'T', 'West-side outpost of the beloved charcoal K-BBQ spot serving juicy marinated meats and cheesy egg crust.', 'Marinated Prime Rib & Half-Half Pancake', '22 Lor Mambong, Singapore 277681'],
+          ['Two Hana / Seoul Noodle Shop (West)', 1.3124, 103.7930, 4.4, '$$', 'X', 'Trendy Korean eatery in Holland V loved for chewy knife-cut kalguksu noodles and crispy pancakes.', 'Clam Kalguksu & Kimchi Jeon', '7 Holland Village Way, #02-35 One Holland Village, Singapore 275748'],
+          ['Jinjja Chicken (Clementi Mall)', 1.3151, 103.7643, 4.3, '$', 'G', 'Halal-certified Korean fast-casual favourite in Clementi known for crunchy yangnyeom wings and jjajangmyeon.', 'Soy Garlic Wings & Jjajangmyeon', '3155 Commonwealth Ave West, #B1-28 Clementi Mall, Singapore 129588'],
+        ],
+        'Chinese & Hotpot': [
+          ['Xiang Xiang Hunan Cuisine (One Holland V)', 1.3126, 103.7933, 4.5, '$$', 'X', 'Always-buzzing Hunan restaurant at One Holland V famous for wok-fried stir-fried pork and golden broth.', 'Hunan Stir-Fried Pork & Golden Broth Fish', '7 Holland Village Way, #02-23/24 One Holland Village, Singapore 275748'],
+          ['Crystal Jade La Mian Xiao Long Bao (Holland V)', 1.3109, 103.7959, 4.4, '$$', 'G', 'Long-standing Holland V favourite for hand-pulled dan dan noodles and juicy xiao long bao.', 'Steamed Xiao Long Bao & Dan Dan La Mian', '241 Holland Ave, Singapore 278976'],
+          ['HaiDiLao Hot Pot (Clementi / West)', 1.3154, 103.7641, 4.6, '$$$', 'T', 'West-side late-night hotpot haven loved for rich tomato soup, bouncy prawn paste, and attentive service.', 'Tomato & Three Delicacies Soup with Prawn Paste', '3155 Commonwealth Ave West, Clementi, Singapore 129588'],
+        ],
+        'Cafe & Brunch': [
+          ["Lola's Cafe (Holland Village)", 1.3114, 103.7949, 4.5, '$$', 'T', 'Two-storey warm minimalist Holland V brunch darling viral for honey paprika crispy wings and pastas.', 'Honey Paprika Crispy Wings & Spicy Crab Rigatoni', '48 Lor Mambong, Singapore 277699'],
+          ['Surrey Hills Grocer (One Holland V)', 1.3123, 103.7929, 4.4, '$$', 'X', 'Pet-friendly Melbourne-style grocer and cafe at One Holland Village loved on XHS for aesthetic brunch.', 'Cereals-Crusted French Toast & Tasmanian Salmon', '7 Holland Village Way, #03-29 One Holland Village, Singapore 275748'],
+          ['Craftsmen Specialty Coffee (Holland V)', 1.3115, 103.7957, 4.4, '$$', 'I', 'Relaxed neighbourhood Holland V cafe serving hearty big breakfasts and velvety flat whites.', 'Craftsmen Big Breakfast & Avocado Toast', '275 Holland Ave, Singapore 278993'],
+        ],
+        'Western & Pasta': [
+          ['La Nonna', 1.3112, 103.7955, 4.4, '$$$', 'G', 'Romantic neighbourhood Italian trattoria in Holland Village known for truffle pizzas and handmade pastas.', 'La Nonna Truffle Pizza & Squid Ink Linguine', '26/26B Lor Mambong, Singapore 277685'],
+          ['Da Paolo Pizza Bar (Chip Bee Gardens)', 1.3119, 103.7966, 4.5, '$$$', 'I', 'Charming Chip Bee Gardens Italian institution famous for crisp Roman-style pizzas and burrata.', 'Burrata & Parma Ham Pizza & Carbonara', '44 Jln Merah Saga, #01-46, Singapore 278116'],
+          ['bROTH / Baden / Original Sin (Chip Bee)', 1.3120, 103.7964, 4.5, '$$$', 'G', 'Beloved Chip Bee Gardens Mediterranean bistro serving wood-fired mezze, pastas, and date-night wines.', 'Mezze Platter & Baked Moussaka', '43 Jln Merah Saga, #01-62, Singapore 278115'],
+        ],
+        'Thai & Vietnamese': [
+          ['Nakhon Kitchen (Holland Village)', 1.3108, 103.7950, 4.4, '$', 'G', 'Wallet-friendly Holland Village Thai eatery with punchy tom yum, pandan chicken, and mango sticky rice.', 'Clear Seafood Tom Yum Soup & Honey Chicken', '27A Lor Liput, Singapore 277738'],
+          ['So Pho (Clementi Mall)', 1.3150, 103.7644, 4.3, '$$', 'I', 'Casual Clementi Mall spot serving comforting beef pho, crispy banh mi, and fresh summer rolls.', 'Sliced Beef Pho & Summer Rolls', '3155 Commonwealth Ave West, #04-20 Clementi Mall, Singapore 129588'],
+          ['Kin Moo / Baan Thai (Holland V)', 1.3111, 103.7948, 4.4, '$$', 'T', 'Lively Holland V Thai kitchen serving fragrant basil pork, grilled pork collar, and Thai iced tea.', 'Grilled Pork Collar & Pad See Ew', '38 Lor Mambong, Singapore 277694'],
+        ],
+        'Malay & Indonesian': [
+          ['Ayam Penyet President (Clementi Mall)', 1.3152, 103.7642, 4.3, '$', 'G', 'Reliable Clementi spot for crispy smashed Indonesian fried chicken paired with fiery belacan chilli.', 'Smashed Fried Chicken & Grilled Chicken', '3155 Commonwealth Ave West, #B1-30 Clementi Mall, Singapore 129588'],
+          ['Bumbu Desa / Bali Thai (One Holland V)', 1.3122, 103.7932, 4.3, '$$', 'I', 'Family-friendly Indonesian-Thai eatery serving fragrant nasi goreng, satay, and crispy tahu telur.', 'Nasi Goreng Istimewa & Tahu Telur', '7 Holland Village Way, One Holland Village, Singapore 275748'],
+          ['Nasi Lemak Ayam Taliwang (Clementi)', 1.3145, 103.7652, 4.5, '$', 'T', 'Michelin-listed stall pairing fragrant coconut rice with smoky, spicy Lombok-style grilled chicken.', 'Signature Ayam Taliwang Nasi Lemak', '449 Clementi Ave 3, Singapore 120449'],
+        ],
+        'Indian': [
+          ['Kinara North Indian Cuisine (Holland V)', 1.3113, 103.7951, 4.5, '$$', 'G', 'Long-standing Holland Village North Indian favourite known for rich butter chicken and tandoori platters.', 'Butter Chicken, Palak Paneer & Garlic Naan', '24 Lor Mambong, Singapore 277683'],
+          ['Al-Amaans / Springleaf Prata (Clementi)', 1.3140, 103.7682, 4.3, '$', 'T', 'Late-night West-side supper legend famous for crispy coin prata, mutton murtabak, and Milo dinosaur.', 'Crispy Plaster Prata & Mutton Murtabak', '12 Clementi Rd, Singapore 129742'],
+          ['Tandoor / Delhi Restaurant (Holland V)', 1.3107, 103.7954, 4.4, '$$', 'I', 'Warm neighbourhood Indian restaurant serving aromatic dum briyani and freshly baked naan.', 'Mutton Dum Briyani & Chicken Tikka', '25 Lor Liput, Singapore 277736'],
+        ],
+        'Desserts & Matcha': [
+          ['Birds of Paradise (Holland Piazza)', 1.3116, 103.7960, 4.6, '$$', 'I', 'Holland Village gelato counter scooping delicate botanical flavours into warm hand-rolled thyme cones.', 'White Chrysanthemum & Lychee Raspberry Gelato', '3 Lor Liput, #01-01 Holland Piazza, Singapore 277725'],
+          ['Sunday Folks (Chip Bee Gardens)', 1.3121, 103.7968, 4.5, '$$', 'T', 'Iconic Chip Bee Gardens dessert cafe famous for freshly churned Earl Grey soft serve on Belgian waffles.', 'Earl Grey Lavender Soft Serve & Belgian Waffle', '44 Jln Merah Saga, #01-52, Singapore 278116'],
+          ['Warabimochi Kamakura (One Holland V)', 1.3124, 103.7934, 4.5, '$$', 'X', 'Viral Japanese dessert bar at One Holland V serving melt-in-your-mouth warabimochi and matcha drinks.', 'Asakawa-en Matcha Warabimochi Drink & Box', '7 Holland Village Way, #01-54 One Holland Village, Singapore 275748'],
+        ],
+      },
+
+      'North-East / Serangoon': {
+        'Local & Hawker': [
+          ['Chomp Chomp Food Centre', 1.3642, 103.8666, 4.4, '$', 'T', 'Iconic Serangoon Gardens evening hawker supper hub buzzing with smoky sambal stingray and Hokkien mee.', 'BBQ Sambal Stingray & Charcoal Hokkien Mee', '20 Kensington Park Rd, Singapore 557269'],
+          ['Pow Sing Kitchen (Serangoon Gardens)', 1.3637, 103.8659, 4.4, '$$', 'G', 'Heritage Serangoon Gardens institution famous for tender Hainanese chicken rice and Peranakan classics.', 'Hainanese Chicken Rice & Nonya Chap Chye', '63/65 Serangoon Garden Way, Singapore 555959'],
+          ['Seng Kee Mushroom Minced Meat Noodle (Serangoon)', 1.3645, 103.8655, 4.5, '$', 'X', 'Beloved North-East bak chor mee staple famed for rich tee poh broth and springy mee pok.', 'Signature Bak Chor Mee Soup & Fish Maw', '49A Serangoon Garden Way, #01-37, Singapore 555945'],
+        ],
+        'Japanese': [
+          ['Hajime Tonkatsu & Ramen', 1.3649, 103.8645, 4.5, '$$', 'G', 'Chef-driven Japanese tonkatsu & ramen house at myVillage praised for ultra-light panko crust.', 'Premium Pork Loin Tonkatsu & Tonkotsu Ramen', '1 Maju Ave, #02-07/08/09 myVillage, Singapore 556679'],
+          ['Sun with Moon / Genki Sushi (NEX)', 1.3507, 103.8722, 4.4, '$$', 'T', 'Bustling Serangoon NEX sushi spot loved for speedy train delivery, mentaiko salmon, and handrolls.', 'Seared Salmon Mentai & Soft Shell Crab Maki', '23 Serangoon Central, #04-21 NEX, Singapore 556083'],
+          ['Gyu-Kaku Japanese BBQ (NEX)', 1.3509, 103.8725, 4.5, '$$$', 'I', 'Popular Serangoon yakiniku destination for smoky Japanese wagyu cuts and garlic fried rice.', 'Japanese Wagyu Karubi & Garlic Fried Rice', '23 Serangoon Central, #02-04 NEX, Singapore 556083'],
+        ],
+        'Korean': [
+          ['Kelim Dakdoritang', 1.3640, 103.8669, 4.5, '$$', 'T', 'Famous Seoul-born spicy garlic chicken stew chain in Serangoon Gardens loaded with minced garlic.', 'Signature Spicy Garlic Chicken Stew & Noodles', '14B Kensington Park Rd, Singapore 557265'],
+          ['O.BBa Jjajang (NEX / Serangoon)', 1.3506, 103.8720, 4.4, '$$', 'X', 'North-East go-to for glossy Korean-Chinese black bean noodles and crispy sweet-sour pork.', 'Jjajangmyeon & Tangsuyuk', '23 Serangoon Central, NEX, Singapore 556083'],
+          ['Nene Chicken / Chickita (NEX)', 1.3508, 103.8724, 4.3, '$', 'G', 'Casual Serangoon spot for ultra-crispy Korean fried chicken dusted in snowing cheese or swicy glaze.', 'Swicy & Snowing Cheese Korean Fried Chicken', '23 Serangoon Central, #04-15 NEX, Singapore 556083'],
+        ],
+        'Chinese & Hotpot': [
+          ['JU Signatures', 1.3646, 103.8652, 4.5, '$$', 'X', 'Artisanal dim sum cafe by an ex-hotel chef famous on XHS for its crispy Wok-Hei Trio and char siew.', 'Signature Wok-Hei Trio & Crispy Prawn Cheong Fun', '4 Maju Ave, Singapore 556682'],
+          ['Beauty in The Pot (NEX)', 1.3505, 103.8721, 4.6, '$$$', 'I', 'North-East collagen hotpot favourite celebrated for rich beauty broth and late-night dining.', 'Beauty Collagen Broth & Fried Beancurd Skin', '23 Serangoon Central, #02-01 NEX, Singapore 556083'],
+          ['Din Tai Fung (NEX)', 1.3508, 103.8723, 4.5, '$$', 'G', 'Always-dependable Serangoon spot for steaming pork xiao long bao and fragrant egg fried rice.', 'Pork Xiao Long Bao & Spicy Shrimp Wontons', '23 Serangoon Central, #B1-10 NEX, Singapore 556083'],
+        ],
+        'Cafe & Brunch': [
+          ['Apollo Coffee Bar', 1.3636, 103.8658, 4.5, '$$', 'I', 'Airy minimalist Serangoon Gardens brunch spot famed for comforting breakfast plates and coffee.', 'Breakfast Works, Lemon Curd Hotcakes & Dirty Matcha', '65 Serangoon Garden Way, Singapore 555961'],
+          ['Sun Ray Cafe (Brighton Crescent)', 1.3629, 103.8682, 4.5, '$$', 'G', 'Cosy pet-friendly Serangoon Gardens cafe roasting its own beans and serving hearty all-day brunch.', 'Truffle Scrambled Eggs & House-Roasted Latte', '79 Brighton Cres, Singapore 559218'],
+          ["Lola's Cafe (Simon Road / Kovan)", 1.3592, 103.8856, 4.5, '$$', 'T', 'Original North-East brunch icon famous for honey paprika crispy wings and pulled pork eggs benedict.', 'Honey Paprika Crispy Wings & Pulled Pork Benedict', '5 Simon Rd, Singapore 545893'],
+        ],
+        'Western & Pasta': [
+          ['Merci Marcel (Serangoon Gardens)', 1.3642, 103.8664, 4.5, '$$$', 'X', 'Chic French-Balinese garden bistro in Serangoon Gardens perfect for romantic date nights and brunch.', 'Ravioles de Royans & Tarte Flambée', '71 Serangoon Garden Way, Singapore 555967'],
+          ['Baci Baci', 1.3638, 103.8641, 4.5, '$$$', 'G', 'Intimate Italian osteria tucked along Lichfield Road loved for handmade pastas and warm service.', 'Tagliolini al Tartufo & Classic Tiramisu', '27 Lichfield Rd, Singapore 556847'],
+          ['iSTEAKS Diner (myVillage)', 1.3648, 103.8646, 4.5, '$$', 'T', 'Heartland favourite in Serangoon Gardens serving juicy chargrilled steaks with generous sides.', 'NZ Striploin Steak & Truffle Mac and Cheese', '1 Maju Ave, #02-03/06 myVillage, Singapore 556679'],
+        ],
+        'Thai & Vietnamese': [
+          ['Nakhon Kitchen (Kovan)', 1.3596, 103.8849, 4.4, '$', 'G', 'Original North-East heartland Thai favourite offering bold authentic dishes at super friendly prices.', 'Clear Seafood Tom Yum Soup & Pandan Chicken', '212 Hougang St 21, #01-341, Singapore 530212'],
+          ['Siam Square Mookata / Thai Tantric (Serangoon)', 1.3635, 103.8661, 4.4, '$$', 'T', 'Lively Serangoon Gardens Thai spot serving fragrant green curry, grilled pork neck, and pad thai.', 'Grilled Pork Neck & Thai Green Curry', '57 Serangoon Garden Way, Singapore 555953'],
+          ['Pho Street (NEX)', 1.3507, 103.8726, 4.3, '$', 'I', 'Quick, flavourful Vietnamese eatery in NEX loved for beef combination pho and crispy banh mi.', 'Pho Beef Combination & Crispy Spring Rolls', '23 Serangoon Central, #B1-46 NEX, Singapore 556083'],
+        ],
+        'Malay & Indonesian': [
+          ['Punggol Nasi Lemak (Kovan)', 1.3612, 103.8858, 4.4, '$', 'T', 'Legendary North-East supper institution serving fragrant coconut rice with crispy chicken wings.', 'Nasi Lemak with Crispy Chicken Wing & Otah', '965 Upper Serangoon Rd, Singapore 534721'],
+          ['Penyet Town / Ayam Penyet President (NEX)', 1.3509, 103.8721, 4.3, '$', 'G', 'Popular Serangoon spot for crispy smashed Indonesian fried chicken and smoky grilled ayam bakar.', 'Ayam Penyet & Ayam Bakar with Sambal', '23 Serangoon Central, #B2-45 NEX, Singapore 556083'],
+          ['Sari Ratu / Warong (Serangoon Gardens)', 1.3641, 103.8657, 4.4, '$$', 'I', 'Warm neighbourhood Nasi Padang spot serving tender beef rendang and crispy bergedil.', 'Beef Rendang, Sambal Goreng & Bergedil', '49A Serangoon Garden Way, Singapore 555945'],
+        ],
+        'Indian': [
+          ['Shamiana Restaurant', 1.3647, 103.8654, 4.5, '$$', 'G', 'Long-standing Serangoon Gardens gem serving rich North Indian curries, tandoori meats, and naan.', 'Butter Chicken, Palak Paneer & Garlic Naan', '10 Maju Ave, Singapore 556688'],
+          ['RK Eating House (Serangoon Gardens)', 1.3643, 103.8662, 4.3, '$', 'T', 'Iconic 24-hour Serangoon supper landmark famous for towering tissue prata and Teh Tarik.', 'Tissue Prata Tower & Chicken Murtabak', '1 Kensington Park Rd, Singapore 557253'],
+          ['Tandoori Culture (NEX)', 1.3506, 103.8725, 4.4, '$$', 'I', 'Modern North Indian eatery at NEX known for smoky tandoori platters and creamy butter chicken.', 'Butter Chicken & Kashmiri Naan', '23 Serangoon Central, #03-10 NEX, Singapore 556083'],
+        ],
+        'Desserts & Matcha': [
+          ['Wimbly Lu (Jalan Riang)', 1.3514, 103.8691, 4.4, '$$', 'I', 'Beloved Serangoon dessert cafe hidden in Jalan Riang known for crisp waffles and root beer cake.', 'Waffles with Sea Salt Caramel Gelato & Root Beer Cake', '15-2 Jln Riang, Singapore 358987'],
+          ['Oblong (Serangoon Gardens)', 1.3646, 103.8653, 4.4, '$$', 'T', 'Popular late-night Serangoon Gardens parlour famous for red velvet waffles and rich gelato scoops.', 'Red Velvet Waffle with Cookies & Cream Gelato', '10 Maju Ave, Singapore 556688'],
+          ['Lickers (Hougang / North-East)', 1.3712, 103.8895, 4.6, '$$', 'X', 'Cult-favourite North-East late-night ice cream spot prized for oolong lavender and butterbeer waffles.', 'Oolong Lavender & Yakult Oreo on Crisp Waffle', '124 Hougang Ave 1, #01-1446, Singapore 530124'],
+        ],
+      },
+    };
+
+    // Hydrate compact raw rows into full spot objects indexed strictly by [area][cuisine]
+    const AREA_CURATED_SPOTS = {};
+    for (const areaName of SG_SPECIFIC_AREAS) {
+      AREA_CURATED_SPOTS[areaName] = {};
+      const byCuisine = AREA_CUISINE_RAW[areaName] || {};
+      for (const c of SG_CUISINES) {
+        const rows = byCuisine[c.id] || [];
+        AREA_CURATED_SPOTS[areaName][c.id] = rows.map((r) => ({
+          name: r[0],
+          area_tag: areaName,
+          area_mrt: areaName,
+          cuisine: c.id,
+          lat: r[1],
+          lng: r[2],
+          rating: r[3],
+          price_tier: r[4],
+          source_platform: SOURCE_KEY_MAP[r[5]] || 'Google Reviews',
+          hype_reason: r[6],
+          buzz_reason: r[6],
+          must_try: r[7],
+          address: r[8],
+        }));
+      }
+    }
+
+    // =========================================================================
+    // FIREBASE RUNTIME STATE
+    // =========================================================================
+    // Paste your own Firebase config object here when hosting on GitHub Pages / Netlify:
+    // Import the functions you need from the SDKs you need
+    
+    // Your web app's Firebase configuration
+    const firebaseConfig = {
+        apiKey: "AIzaSyD8I1FGgwQKva9JXpEV6B85JS0Ok3WZs0g",
+        authDomain: "date-planner-a6f88.firebaseapp.com",
+        projectId: "date-planner-a6f88",
+        storageBucket: "date-planner-a6f88.firebasestorage.app",
+        messagingSenderId: "369381467365",
+        appId: "1:369381467365:web:86c424fce2e37951bbe00c"
+    };
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let unsubscribePlan = null;
+
+    // Leaflet Map Runtime References
+    let sgMap = null;
+    let sgMarkersLayer = null;
+    let sgMarkersByIndex = [];
+
+    // =========================================================================
+    // APPLICATION STATE
+    // =========================================================================
+    const state = {
+      planCode: '',
+      activeRole: 'p1', // 'p1' or 'p2'
+      p1: { name: 'Me', slots: [], cuisines: [] },
+      p2: { name: 'Partner', slots: [], cuisines: [] },
+      matches: [],
+      chosenSpot: null,
+      finder: {
+        cuisine: SG_CUISINES[0].id,
+        area: SG_AREAS[0],
+        vibe: SOURCE_VIBES[0].id,
+        viewMode: 'single', // 'single' | 'all-areas'
+        userTouchedCuisine: false,
+        isLoading: false,
+        spots: [],
+        lastResultMode: 'curated', // 'curated' | 'ai'
+      },
+      clearArmed: false,
+      clearTimer: null,
+      nameDebounce: { p1: null, p2: null },
+    };
+
+    // =========================================================================
+    // DOM REFERENCES
+    // =========================================================================
+    const dom = {
+      toastContainer: document.getElementById('toast-container'),
+      syncBadge: document.getElementById('sync-badge'),
+      syncDotPing: document.getElementById('sync-dot-ping'),
+      syncDotCore: document.getElementById('sync-dot-core'),
+      syncStatusText: document.getElementById('sync-status-text'),
+
+      copyInviteBtn: document.getElementById('copy-invite-btn'),
+      copyCodeBtn: document.getElementById('copy-code-btn'),
+      planCodeDisplay: document.getElementById('plan-code-display'),
+      joinCodeInput: document.getElementById('join-code-input'),
+      joinCodeBtn: document.getElementById('join-code-btn'),
+      newPlanBtn: document.getElementById('new-plan-btn'),
+
+      roleP1Btn: document.getElementById('role-p1-btn'),
+      roleP2Btn: document.getElementById('role-p2-btn'),
+      roleP1Label: document.getElementById('role-p1-label'),
+      roleP2Label: document.getElementById('role-p2-label'),
+
+      matchCard: document.getElementById('match-card'),
+      noMatchCard: document.getElementById('no-match-card'),
+      noMatchIcon: document.getElementById('no-match-icon'),
+      noMatchTitle: document.getElementById('no-match-title'),
+      noMatchText: document.getElementById('no-match-text'),
+      resSummaryLine: document.getElementById('res-summary-line'),
+      resCoupleNote: document.getElementById('res-couple-note'),
+      copyDateBtn: document.getElementById('copy-date-btn'),
+      otherMatchesWrap: document.getElementById('other-matches-wrap'),
+      otherMatchesList: document.getElementById('other-matches-list'),
+
+      confirmedSpotBanner: document.getElementById('confirmed-spot-banner'),
+      confirmedDateLine: document.getElementById('confirmed-date-line'),
+      confirmedSpotName: document.getElementById('confirmed-spot-name'),
+      confirmedSpotMeta: document.getElementById('confirmed-spot-meta'),
+      confirmedSpotMustTry: document.getElementById('confirmed-spot-must-try'),
+      confirmedSpotGmaps: document.getElementById('confirmed-spot-gmaps'),
+      clearChosenSpotBtn: document.getElementById('clear-chosen-spot-btn'),
+      copyFullPlanBtn: document.getElementById('copy-full-plan-btn'),
+
+      mutualCravingsCard: document.getElementById('mutual-cravings-card'),
+      mutualCravingsList: document.getElementById('mutual-cravings-list'),
+
+      finderModeSingleBtn: document.getElementById('finder-mode-single-btn'),
+      finderModeAllBtn: document.getElementById('finder-mode-all-btn'),
+      finderCuisine: document.getElementById('finder-cuisine'),
+      finderArea: document.getElementById('finder-area'),
+      finderAreaPills: document.getElementById('finder-area-pills'),
+      finderVibeGroup: document.getElementById('finder-vibe-group'),
+      finderTimeHint: document.getElementById('finder-time-hint'),
+      findSpotsBtn: document.getElementById('find-spots-btn'),
+      findSpotsBtnIcon: document.getElementById('find-spots-btn-icon'),
+      findSpotsBtnText: document.getElementById('find-spots-btn-text'),
+      mapLoadingOverlay: document.getElementById('map-loading-overlay'),
+      mapLoadingText: document.getElementById('map-loading-text'),
+      spotsResultsWrap: document.getElementById('spots-results-wrap'),
+      spotsSectionHeader: document.getElementById('spots-section-header'),
+      spotsSectionTitle: document.getElementById('spots-section-title'),
+      spotsSourceTag: document.getElementById('spots-source-tag'),
+      spotsEmptyState: document.getElementById('spots-empty-state'),
+      spotsResultsList: document.getElementById('spots-results-list'),
+      allAreasOverview: document.getElementById('all-areas-overview'),
+
+      clearPlanBtn: document.getElementById('clear-plan-btn'),
+
+      p1: {
+        card: document.getElementById('p1-card'),
+        nameInput: document.getElementById('p1-name'),
+        titleName: document.getElementById('p1-title-name'),
+        activePill: document.getElementById('p1-active-pill'),
+        countBadge: document.getElementById('p1-count-badge'),
+        helperText: document.getElementById('p1-helper-text'),
+        controls: document.getElementById('p1-controls'),
+        year: document.getElementById('p1-year'),
+        month: document.getElementById('p1-month'),
+        day: document.getElementById('p1-day'),
+        time: document.getElementById('p1-time'),
+        warning: document.getElementById('p1-warning'),
+        addBtn: document.getElementById('p1-add-btn'),
+        empty: document.getElementById('p1-empty'),
+        list: document.getElementById('p1-slots-list'),
+        cuisineCount: document.getElementById('p1-cuisine-count'),
+        cuisinesGrid: document.getElementById('p1-cuisines-grid'),
+      },
+
+      p2: {
+        card: document.getElementById('p2-card'),
+        nameInput: document.getElementById('p2-name'),
+        titleName: document.getElementById('p2-title-name'),
+        activePill: document.getElementById('p2-active-pill'),
+        countBadge: document.getElementById('p2-count-badge'),
+        helperText: document.getElementById('p2-helper-text'),
+        controls: document.getElementById('p2-controls'),
+        year: document.getElementById('p2-year'),
+        month: document.getElementById('p2-month'),
+        day: document.getElementById('p2-day'),
+        time: document.getElementById('p2-time'),
+        warning: document.getElementById('p2-warning'),
+        addBtn: document.getElementById('p2-add-btn'),
+        empty: document.getElementById('p2-empty'),
+        list: document.getElementById('p2-slots-list'),
+        cuisineCount: document.getElementById('p2-cuisine-count'),
+        cuisinesGrid: document.getElementById('p2-cuisines-grid'),
+      },
+    };
+
+    // =========================================================================
+    // UTILITY HELPERS
+    // =========================================================================
+
+    function generatePlanCode() {
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+      }
+      return code;
+    }
+
+    function normalizeCode(raw) {
+      return String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    }
+
+    function getDaysInMonth(year, monthIndex) {
+      return new Date(year, monthIndex + 1, 0).getDate();
+    }
+
+    function slotKey(slot) {
+      const m = String(slot.month + 1).padStart(2, '0');
+      const d = String(slot.day).padStart(2, '0');
+      return `${slot.year}-${m}-${d}|${slot.time}`;
+    }
+
+    function compareSlots(a, b) {
+      if (a.year !== b.year) return a.year - b.year;
+      if (a.month !== b.month) return a.month - b.month;
+      if (a.day !== b.day) return a.day - b.day;
+      return TIME_META[a.time].order - TIME_META[b.time].order;
+    }
+
+    function validateSlotsArray(arr) {
+      if (!Array.isArray(arr)) return [];
+      const valid = [];
+      const seen = new Set();
+
+      for (const item of arr) {
+        if (!item || typeof item !== 'object') continue;
+        const year = Number(item.year);
+        const month = Number(item.month);
+        const day = Number(item.day);
+        const time = item.time;
+
+        if (
+          ALLOWED_YEARS.includes(year) &&
+          Number.isInteger(month) && month >= 0 && month <= 11 &&
+          Number.isInteger(day) && day >= 1 && day <= getDaysInMonth(year, month) &&
+          Object.prototype.hasOwnProperty.call(TIME_META, time)
+        ) {
+          const slot = { year, month, day, time };
+          const key = slotKey(slot);
+          if (!seen.has(key)) {
+            seen.add(key);
+            valid.push(slot);
+          }
+        }
+      }
+
+      valid.sort(compareSlots);
+      return valid;
+    }
+
+    function validateCuisinesArray(arr) {
+      if (!Array.isArray(arr)) return [];
+      const allowed = new Set(SG_CUISINES.map((c) => c.id));
+      const seen = new Set();
+      const valid = [];
+
+      for (const item of arr) {
+        if (typeof item === 'string' && allowed.has(item) && !seen.has(item)) {
+          seen.add(item);
+          valid.push(item);
+        }
+      }
+
+      return valid;
+    }
+
+    function normalizeSourcePlatform(rawPlatform) {
+      const s = String(rawPlatform || 'Google Reviews').toLowerCase();
+      if (s.includes('tiktok')) return 'TikTok Viral';
+      if (s.includes('xiao') || s.includes('xhs') || s.includes('小红书')) return 'Xiaohongshu 小红书';
+      if (s.includes('insta')) return 'Instagram';
+      return 'Google Reviews';
+    }
+
+    function isSpotInAreaBounds(spot, area) {
+      if (!area || area === 'Anywhere in SG') return true;
+      const meta = SG_AREA_META[area];
+      if (!meta || !meta.bounds) return true;
+      const b = meta.bounds;
+      return spot.lat >= b.minLat && spot.lat <= b.maxLat && spot.lng >= b.minLng && spot.lng <= b.maxLng;
+    }
+
+    function validateSpotObject(spot, fallbackArea = null, fallbackCuisine = null) {
+      if (!spot || typeof spot !== 'object' || !spot.name) return null;
+      const lat = Number(spot.lat);
+      const lng = Number(spot.lng);
+      const areaMeta = fallbackArea && SG_AREA_META[fallbackArea] ? SG_AREA_META[fallbackArea] : SG_AREA_META['Anywhere in SG'];
+      const safeLat = Number.isFinite(lat) && lat >= 1.15 && lat <= 1.50 ? lat : areaMeta.center[0];
+      const safeLng = Number.isFinite(lng) && lng >= 103.60 && lng <= 104.10 ? lng : areaMeta.center[1];
+      const ratingNum = Number(spot.rating);
+      const safeRating = Number.isFinite(ratingNum) ? Math.min(5, Math.max(1, ratingNum)).toFixed(1) : '4.5';
+
+      const areaTag = String(spot.area_tag || spot.area_mrt || fallbackArea || 'Singapore').trim();
+      const hypeReason = String(spot.hype_reason || spot.buzz_reason || 'Popular dining spot in Singapore.').trim();
+      const cuisine = String(spot.cuisine || fallbackCuisine || state.finder.cuisine || 'Local & Hawker').trim();
+
+      return {
+        name: String(spot.name).trim(),
+        area_tag: areaTag,
+        area_mrt: areaTag,
+        cuisine,
+        lat: safeLat,
+        lng: safeLng,
+        rating: Number(safeRating),
+        price_tier: ['$', '$$', '$$$', '$$$$'].includes(spot.price_tier) ? spot.price_tier : '$$',
+        source_platform: normalizeSourcePlatform(spot.source_platform),
+        hype_reason: hypeReason,
+        buzz_reason: hypeReason,
+        must_try: String(spot.must_try || 'Chef signature dish').trim(),
+        address: String(spot.address || 'Singapore').trim(),
+      };
+    }
+
+    function buildGoogleMapsUrl(spot) {
+      const query = encodeURIComponent(`${spot.name} ${spot.address || 'Singapore'}`);
+      return `https://www.google.com/maps/search/?api=1&query=${query}`;
+    }
+
+    function formatSlot(slot) {
+      const d = new Date(slot.year, slot.month, slot.day);
+      const dayOfWeek = d.getDay();
+      return {
+        weekdayFull: DAYS_FULL[dayOfWeek],
+        weekdayShort: DAYS_SHORT[dayOfWeek],
+        chipDate: `${DAYS_SHORT[dayOfWeek]}, ${slot.day} ${MONTHS_SHORT[slot.month]} ${slot.year}`,
+        fullDate: `${slot.day} ${MONTHS_FULL[slot.month]} ${slot.year}`,
+      };
+    }
+
+    function getDisplayName(personId) {
+      const raw = (state[personId].name || '').trim();
+      if (raw) return raw;
+      return personId === 'p1' ? 'Me' : 'Partner';
+    }
+
+    function getInviteUrl() {
+      const base = window.location.href.split('?')[0].split('#')[0];
+      return `${base}?plan=${state.planCode}`;
+    }
+
+    function updateBrowserUrl(code) {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('plan', code);
+        window.history.replaceState(null, '', url.toString());
+      } catch (err) {
+        // Sandboxed iframe environments may restrict replaceState; ignore gracefully
+      }
+    }
+
+    function showToast(message, tone = 'dark') {
+      const toast = document.createElement('div');
+      const toneClass = tone === 'error'
+        ? 'bg-rose-600 text-white'
+        : 'bg-slate-900 text-white';
+
+      toast.className = `${toneClass} px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium text-center animate-enter pointer-events-auto`;
+      toast.textContent = message;
+      dom.toastContainer.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(6px)';
+        setTimeout(() => toast.remove(), 260);
+      }, 2600);
+    }
+
+    function copyToClipboard(text) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.top = '-9999px';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+
+      let copied = false;
+      try {
+        copied = document.execCommand('copy');
+      } catch (err) {
+        copied = false;
+      }
+      document.body.removeChild(textarea);
+      return copied;
+    }
+
+    function setSyncStatus(mode, label) {
+      const styles = {
+        live: {
+          badge: 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shrink-0',
+          ping: 'animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75',
+          core: 'relative inline-flex rounded-full h-2 w-2 bg-emerald-500',
+        },
+        local: {
+          badge: 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200/80 shrink-0',
+          ping: 'hidden',
+          core: 'relative inline-flex rounded-full h-2 w-2 bg-slate-400',
+        },
+        connecting: {
+          badge: 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/80 shrink-0',
+          ping: 'animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75',
+          core: 'relative inline-flex rounded-full h-2 w-2 bg-amber-500',
+        },
+      };
+      const cfg = styles[mode] || styles.local;
+      dom.syncBadge.className = cfg.badge;
+      dom.syncDotPing.className = cfg.ping;
+      dom.syncDotCore.className = cfg.core;
+      dom.syncStatusText.textContent = label;
+    }
+
+    // =========================================================================
+    // DATE DROPDOWNS INITIALIZATION (YEAR / MONTH / LEAP-YEAR-AWARE DAY)
+    // =========================================================================
+
+    function syncDaysDropdown(personId, preferredDay = null) {
+      const ui = dom[personId];
+      const year = Number(ui.year.value);
+      const month = Number(ui.month.value);
+      const maxDays = getDaysInMonth(year, month);
+      const currentVal = preferredDay !== null ? preferredDay : (Number(ui.day.value) || 1);
+      const clampedDay = Math.min(Math.max(1, currentVal), maxDays);
+
+      ui.day.innerHTML = '';
+      for (let d = 1; d <= maxDays; d++) {
+        const opt = document.createElement('option');
+        opt.value = String(d);
+        opt.textContent = String(d);
+        ui.day.appendChild(opt);
+      }
+      ui.day.value = String(clampedDay);
+    }
+
+    function initDropdownsForPerson(personId) {
+      const ui = dom[personId];
+      ui.month.innerHTML = '';
+      MONTHS_FULL.forEach((mName, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = mName;
+        ui.month.appendChild(opt);
+      });
+
+      const now = new Date();
+      const defaultYear = ALLOWED_YEARS.includes(now.getFullYear()) ? now.getFullYear() : ALLOWED_YEARS[0];
+      ui.year.value = String(defaultYear);
+      ui.month.value = String(now.getMonth());
+      syncDaysDropdown(personId, now.getDate());
+    }
+
+    // =========================================================================
+    // FIREBASE & LOCALSTORAGE PLAN SYNC
+    // =========================================================================
+
+    function getLocalPlanKey(code) {
+      return `our_date_planner_v3_${code}`;
+    }
+
+    function savePlanToLocal() {
+      if (!state.planCode) return;
+      try {
+        const payload = {
+          p1Name: state.p1.name,
+          p2Name: state.p2.name,
+          p1Slots: state.p1.slots,
+          p2Slots: state.p2.slots,
+          p1Cuisines: state.p1.cuisines,
+          p2Cuisines: state.p2.cuisines,
+          chosenSpot: state.chosenSpot,
+        };
+        localStorage.setItem(getLocalPlanKey(state.planCode), JSON.stringify(payload));
+      } catch (err) {
+        // Ignore storage quota / privacy mode errors
+      }
+    }
+
+    function loadPlanFromLocal(code) {
+      try {
+        const raw = localStorage.getItem(getLocalPlanKey(code));
+        return raw ? JSON.parse(raw) : null;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    function applyRemotePlanData(data) {
+      if (!data || typeof data !== 'object') return;
+
+      if (typeof data.p1Name === 'string') {
+        state.p1.name = data.p1Name;
+        if (document.activeElement !== dom.p1.nameInput) {
+          dom.p1.nameInput.value = data.p1Name;
+        }
+      }
+      if (typeof data.p2Name === 'string') {
+        state.p2.name = data.p2Name;
+        if (document.activeElement !== dom.p2.nameInput) {
+          dom.p2.nameInput.value = data.p2Name;
+        }
+      }
+
+      state.p1.slots = validateSlotsArray(data.p1Slots);
+      state.p2.slots = validateSlotsArray(data.p2Slots);
+      state.p1.cuisines = validateCuisinesArray(data.p1Cuisines);
+      state.p2.cuisines = validateCuisinesArray(data.p2Cuisines);
+      state.chosenSpot = data.chosenSpot ? validateSpotObject(data.chosenSpot) : null;
+
+      savePlanToLocal();
+      renderAll();
+    }
+
+    async function persistPlanFields(fields) {
+      savePlanToLocal();
+      if (!db || !currentUser || !state.planCode) return;
+
+      try {
+        const planRef = doc(db, 'artifacts', appId, 'public', 'data', 'date_plans', state.planCode);
+        await setDoc(planRef, { ...fields, updatedAt: Date.now() }, { merge: true });
+      } catch (err) {
+        console.warn('Firestore write failed, kept in localStorage:', err);
+      }
+    }
+
+    async function connectToPlan(code, { isCreatingNew = false } = {}) {
+      if (unsubscribePlan) {
+        unsubscribePlan();
+        unsubscribePlan = null;
+      }
+
+      state.planCode = code;
+      dom.planCodeDisplay.textContent = code;
+      updateBrowserUrl(code);
+
+      if (!db || !currentUser) {
+        const localData = isCreatingNew ? null : loadPlanFromLocal(code);
+        if (localData) {
+          applyRemotePlanData(localData);
+        } else {
+          savePlanToLocal();
+          renderAll();
+        }
+        setSyncStatus('local', 'Saved Locally');
+        return;
+      }
+
+      setSyncStatus('connecting', 'Syncing...');
+      const planRef = doc(db, 'artifacts', appId, 'public', 'data', 'date_plans', code);
+
+      try {
+        if (isCreatingNew) {
+          await setDoc(planRef, {
+            p1Name: state.p1.name,
+            p2Name: state.p2.name,
+            p1Slots: [],
+            p2Slots: [],
+            p1Cuisines: [],
+            p2Cuisines: [],
+            chosenSpot: null,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          });
+        } else {
+          const snap = await getDoc(planRef);
+          if (!snap.exists()) {
+            await setDoc(planRef, {
+              p1Name: state.p1.name,
+              p2Name: state.p2.name,
+              p1Slots: state.p1.slots,
+              p2Slots: state.p2.slots,
+              p1Cuisines: state.p1.cuisines,
+              p2Cuisines: state.p2.cuisines,
+              chosenSpot: state.chosenSpot,
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+            });
+          }
+        }
+
+        unsubscribePlan = onSnapshot(
+          planRef,
+          (snapshot) => {
+            setSyncStatus('live', 'Live Synced');
+            if (snapshot.exists()) {
+              applyRemotePlanData(snapshot.data());
+            }
+          },
+          (err) => {
+            console.warn('Firestore snapshot error:', err);
+            setSyncStatus('local', 'Offline Mode');
+          }
+        );
+      } catch (err) {
+        console.warn('Failed to connect to Firestore plan:', err);
+        const localData = loadPlanFromLocal(code);
+        if (localData) applyRemotePlanData(localData);
+        else renderAll();
+        setSyncStatus('local', 'Saved Locally');
+      }
+    }
+
+    async function initFirebaseAndPlan() {
+      const params = new URLSearchParams(window.location.search);
+      const urlCode = normalizeCode(params.get('plan'));
+      const initialCode = urlCode.length === 6 ? urlCode : generatePlanCode();
+      const isJoiningViaLink = urlCode.length === 6;
+
+      if (isJoiningViaLink) {
+        state.activeRole = 'p2';
+      }
+      applyRoleHighlight();
+
+      try {
+        const rawConfig = MY_FIREBASE_CONFIG || (typeof __firebase_config !== 'undefined' ? __firebase_config : null);
+        if (rawConfig) {
+          const firebaseConfig = typeof rawConfig === 'string'
+            ? JSON.parse(rawConfig)
+            : rawConfig;
+
+          const app = initializeApp(firebaseConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            const cred = await signInWithCustomToken(auth, __initial_auth_token);
+            currentUser = cred.user;
+          } else {
+            const cred = await signInAnonymously(auth);
+            currentUser = cred.user;
+          }
+        }
+      } catch (err) {
+        console.warn('Firebase init skipped, running in local mode:', err);
+        db = null;
+        currentUser = null;
+      }
+
+      await connectToPlan(initialCode, { isCreatingNew: !isJoiningViaLink });
+    }
+
+    // =========================================================================
+    // SG FOOD MAP FINDER CONTROLS & LEAFLET MAP
+    // =========================================================================
+
+    function renderAreaPills() {
+      dom.finderAreaPills.innerHTML = '';
+      SG_AREAS.forEach((areaName) => {
+        const isSelected = state.finder.area === areaName && state.finder.viewMode === 'single';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.area = areaName;
+        btn.className = isSelected
+          ? 'inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold bg-indigo-600 text-white shadow-2xs transition cursor-pointer'
+          : 'inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 text-slate-600 transition cursor-pointer';
+        btn.textContent = SG_AREA_META[areaName]?.short || areaName;
+        dom.finderAreaPills.appendChild(btn);
+      });
+    }
+
+    function renderVibePills() {
+      dom.finderVibeGroup.innerHTML = '';
+      SOURCE_VIBES.forEach((v) => {
+        const isActive = state.finder.vibe === v.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.vibe = v.id;
+        btn.className = isActive
+          ? 'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold bg-slate-900 text-white shadow-2xs transition cursor-pointer'
+          : 'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 text-slate-600 transition cursor-pointer';
+        btn.innerHTML = `<span>${v.icon}</span><span>${escapeHtml(v.label)}</span>`;
+        dom.finderVibeGroup.appendChild(btn);
+      });
+    }
+
+    function applyFinderViewModeUI() {
+      const isSingle = state.finder.viewMode === 'single';
+      if (isSingle) {
+        dom.finderModeSingleBtn.className = 'flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-bold bg-white text-slate-900 shadow-sm transition cursor-pointer';
+        dom.finderModeAllBtn.className = 'flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-800 transition cursor-pointer';
+        dom.spotsResultsWrap.classList.remove('hidden');
+        dom.allAreasOverview.classList.add('hidden');
+      } else {
+        dom.finderModeSingleBtn.className = 'flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-800 transition cursor-pointer';
+        dom.finderModeAllBtn.className = 'flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-bold bg-white text-slate-900 shadow-sm transition cursor-pointer';
+        dom.spotsResultsWrap.classList.add('hidden');
+        dom.allAreasOverview.classList.remove('hidden');
+      }
+      renderAreaPills();
+    }
+
+    function initFoodFinderControls() {
+      dom.finderCuisine.innerHTML = '';
+      SG_CUISINES.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = `${c.icon} ${c.id}`;
+        dom.finderCuisine.appendChild(opt);
+      });
+      dom.finderCuisine.value = state.finder.cuisine;
+
+      dom.finderArea.innerHTML = '';
+      SG_AREAS.forEach((area) => {
+        const opt = document.createElement('option');
+        opt.value = area;
+        opt.textContent = area;
+        dom.finderArea.appendChild(opt);
+      });
+      dom.finderArea.value = state.finder.area;
+
+      renderAreaPills();
+      renderVibePills();
+      applyFinderViewModeUI();
+    }
+
+    function initFoodMap() {
+      if (typeof L === 'undefined' || sgMap) return;
+      sgMap = L.map('sg-food-map', { zoomControl: true }).setView([1.3400, 103.8250], 11);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        maxZoom: 19,
+      }).addTo(sgMap);
+      sgMarkersLayer = L.layerGroup().addTo(sgMap);
+    }
+
+    function plotSpotsOnMap(spots, area = state.finder.area) {
+      if (!sgMap || !sgMarkersLayer) return;
+      sgMarkersLayer.clearLayers();
+      sgMarkersByIndex = [];
+
+      if (!Array.isArray(spots) || spots.length === 0) {
+        const meta = SG_AREA_META[area] || SG_AREA_META['Anywhere in SG'];
+        sgMap.flyTo(meta.center, meta.zoom, { duration: 0.6 });
+        return;
+      }
+
+      const latLngs = [];
+      spots.forEach((spot, idx) => {
+        const isPicked = state.chosenSpot && state.chosenSpot.name === spot.name;
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="sg-map-pin ${isPicked ? 'is-picked' : ''}">#${idx + 1}</div>`,
+          iconSize: [34, 34],
+          iconAnchor: [17, 17],
+          popupAnchor: [0, -18],
+        });
+
+        const marker = L.marker([spot.lat, spot.lng], { icon }).addTo(sgMarkersLayer);
+        marker.bindPopup(`
+          <div style="min-width:185px;">
+            <div style="font-weight:800;font-size:13px;color:#0f172a;margin-bottom:2px;">#${idx + 1} ${escapeHtml(spot.name)}</div>
+            <div style="font-size:11px;color:#475569;margin-bottom:4px;">📍 ${escapeHtml(spot.area_tag)} • ★ ${spot.rating.toFixed(1)} • ${escapeHtml(spot.price_tier)}</div>
+            <div style="font-size:11px;color:#334155;"><strong>Must-try:</strong> ${escapeHtml(spot.must_try)}</div>
+          </div>
+        `);
+
+        sgMarkersByIndex.push(marker);
+        latLngs.push([spot.lat, spot.lng]);
+      });
+
+      if (latLngs.length === 1) {
+        sgMap.flyTo(latLngs[0], 15, { duration: 0.6 });
+      } else if (latLngs.length > 1) {
+        sgMap.flyToBounds(L.latLngBounds(latLngs), { padding: [36, 36], maxZoom: 15, duration: 0.6 });
+      }
+    }
+
+    function focusSpotOnMap(index) {
+      const marker = sgMarkersByIndex[index];
+      if (!marker || !sgMap) return;
+      document.getElementById('sg-food-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      sgMap.flyTo(marker.getLatLng(), 16, { duration: 0.55 });
+      setTimeout(() => marker.openPopup(), 350);
+    }
+
+    /**
+     * Strict single-cuisine + single-area curated selector.
+     * NEVER mixes or backfills with other cuisine categories.
+     * - Specific Area + Specific Cuisine -> returns strictly the 3 spots from [area][cuisine],
+     *   prioritizing the chosen Source Vibe first if selected.
+     * - 'Anywhere in SG' + Specific Cuisine -> returns top 3 spots of THAT EXACT cuisine across SG.
+     */
+    function getCuratedTop3ForArea(area, cuisine, vibe) {
+      const wantVibe = vibe && vibe !== 'All Sources' ? normalizeSourcePlatform(vibe) : null;
+
+      if (area === 'Anywhere in SG') {
+        // Pool ONLY spots of the EXACT selected cuisine across all 6 SG areas
+        const cuisinePool = SG_SPECIFIC_AREAS.flatMap((a) => (AREA_CURATED_SPOTS[a]?.[cuisine] || []).map((s) => ({ ...s })));
+        const picked = [];
+        const seen = new Set();
+
+        const addMatching = (predicate) => {
+          for (const s of cuisinePool) {
+            if (picked.length >= 3) break;
+            if (!seen.has(s.name) && predicate(s)) {
+              seen.add(s.name);
+              picked.push(s);
+            }
+          }
+        };
+
+        if (wantVibe) addMatching((s) => s.source_platform === wantVibe);
+        addMatching(() => true);
+        return picked.slice(0, 3);
+      }
+
+      // Strictly pull ONLY from [area][cuisine] — NEVER from other cuisines or other areas
+      const exactPool = (AREA_CURATED_SPOTS[area]?.[cuisine] || []).map((s) => ({ ...s }));
+      if (!wantVibe) {
+        return exactPool.slice(0, 3);
+      }
+
+      // Prioritize spots matching the chosen Source Vibe first, then remaining spots of the SAME area + SAME cuisine
+      const vibeMatches = exactPool.filter((s) => s.source_platform === wantVibe);
+      const others = exactPool.filter((s) => s.source_platform !== wantVibe);
+      return [...vibeMatches, ...others].slice(0, 3);
+    }
+
+    /**
+     * Immediately updates the Top 3 recommendations and smoothly flies the Leaflet map
+     * whenever the user switches Area, Cuisine, or Source Vibe.
+     */
+    function applyInstantFilterUpdate({ announceToast = false } = {}) {
+      const area = state.finder.area;
+      const cuisine = state.finder.cuisine;
+      const vibe = state.finder.vibe;
+
+      if (state.finder.viewMode === 'all-areas') {
+        renderAllAreasOverview();
+        const overviewSpots = SG_SPECIFIC_AREAS.map((a) => getCuratedTop3ForArea(a, cuisine, vibe)[0]).filter(Boolean);
+        plotSpotsOnMap(overviewSpots, 'Anywhere in SG');
+        return;
+      }
+
+      const top3 = getCuratedTop3ForArea(area, cuisine, vibe);
+      state.finder.spots = top3;
+      state.finder.lastResultMode = 'curated';
+      plotSpotsOnMap(top3, area);
+      renderSpotsList();
+
+      if (announceToast) {
+        const shortArea = SG_AREA_META[area]?.short || area;
+        showToast(`Showing Top 3 ${cuisine} spots in ${shortArea} 📍`);
+      }
+    }
+
+    /**
+     * Calls Gemini 3 Flash Preview with strict single-cuisine & area-bounded structured JSON output + exponential backoff.
+     */
+    async function fetchGeminiTop3Spots(cuisine, area, vibe, matchedTimeOfDay) {
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const timeClause = matchedTimeOfDay
+        ? `The couple's earliest matched date is in the ${matchedTimeOfDay} (${TIME_META[matchedTimeOfDay].range}), so prioritize places open and great for ${matchedTimeOfDay}.`
+        : 'Pick spots that are great for a couple date.';
+
+      const vibeClause = vibe === 'All Sources'
+        ? 'Mix across popular platforms: "TikTok Viral", "Xiaohongshu 小红书", "Instagram", and "Google Reviews".'
+        : `Prioritize spots trending or highly rated on "${vibe}".`;
+
+      const areaClause = area === 'Anywhere in SG'
+        ? 'Anywhere in Singapore (pick 3 distinct well-known spots across different areas).'
+        : `CRITICAL LOCATION RULE: ALL 3 restaurants MUST be physically located strictly inside "${area}" in Singapore. Do NOT include restaurants from other Singapore neighborhoods outside "${area}".`;
+
+      const userPrompt = `Recommend exactly 3 real, currently open, popular restaurants or cafes in Singapore.
+CRITICAL CUISINE RULE: ALL 3 spots MUST strictly belong to the "${cuisine}" cuisine category. Do NOT include any other cuisine categories, and set "cuisine" to "${cuisine}" for all 3 items.
+${areaClause}
+${vibeClause}
+${timeClause}
+Return accurate Singapore latitude and longitude coordinates strictly matching each restaurant's real address, area_tag (use "${area === 'Anywhere in SG' ? 'the exact SG neighborhood name' : area}"), cuisine ("${cuisine}"), realistic rating (4.0 to 4.9), price_tier ($ to $$$$), source_platform ("TikTok Viral", "Xiaohongshu 小红书", "Instagram", or "Google Reviews"), hype_reason (1 concise sentence explaining why it's trending), must_try dish, and full Singapore street address.`;
+
+      const payload = {
+        contents: [{ parts: [{ text: userPrompt }] }],
+        systemInstruction: {
+          parts: [{
+            text: 'You are a strict Singapore local foodie curator. Only recommend real, currently open, well-known restaurants, hawker stalls, or cafes that strictly match BOTH the requested cuisine category AND the requested Singapore area with accurate coordinates.',
+          }],
+        },
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                name: { type: 'STRING' },
+                area_tag: { type: 'STRING' },
+                address: { type: 'STRING' },
+                lat: { type: 'NUMBER' },
+                lng: { type: 'NUMBER' },
+                cuisine: { type: 'STRING' },
+                rating: { type: 'NUMBER' },
+                price_tier: { type: 'STRING' },
+                source_platform: { type: 'STRING' },
+                hype_reason: { type: 'STRING' },
+                must_try: { type: 'STRING' },
+              },
+              required: [
+                'name', 'area_tag', 'address', 'lat', 'lng', 'cuisine',
+                'rating', 'price_tier', 'source_platform', 'hype_reason', 'must_try',
+              ],
+            },
+          },
+        },
+      };
+
+      const delays = [1000, 2000, 4000];
+      let lastErr = null;
+
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          const result = await response.json();
+          const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawText) throw new Error('Empty response text');
+
+          const parsed = JSON.parse(rawText);
+          if (!Array.isArray(parsed) || parsed.length === 0) {
+            throw new Error('Invalid spots array');
+          }
+
+          // Strictly validate that every spot matches BOTH the selected cuisine AND the selected area bounds
+          const targetCuisineLower = cuisine.toLowerCase();
+          const validInAreaAndCuisine = parsed
+            .map((s) => validateSpotObject(s, area, cuisine))
+            .filter((s) => s && isSpotInAreaBounds(s, area) && s.cuisine.toLowerCase() === targetCuisineLower)
+            .slice(0, 3);
+
+          // If Gemini returned fewer than 3 valid spots, top up STRICTLY from [area][cuisine] curated pool
+          if (validInAreaAndCuisine.length < 3) {
+            const fallbackPool = getCuratedTop3ForArea(area, cuisine, vibe);
+            const seenNames = new Set(validInAreaAndCuisine.map((s) => s.name.toLowerCase()));
+            for (const fb of fallbackPool) {
+              if (validInAreaAndCuisine.length >= 3) break;
+              if (!seenNames.has(fb.name.toLowerCase())) {
+                seenNames.add(fb.name.toLowerCase());
+                validInAreaAndCuisine.push(fb);
+              }
+            }
+          }
+
+          if (validInAreaAndCuisine.length > 0) return validInAreaAndCuisine;
+          throw new Error('No valid spots parsed');
+        } catch (err) {
+          lastErr = err;
+          if (attempt < delays.length) {
+            await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+          }
+        }
+      }
+
+      throw lastErr || new Error('Gemini API failed');
+    }
+
+    async function handleFindTop3Spots() {
+      if (state.finder.isLoading) return;
+
+      // Switch to single-area view when explicitly searching with AI
+      if (state.finder.viewMode !== 'single') {
+        state.finder.viewMode = 'single';
+        applyFinderViewModeUI();
+      }
+
+      const cuisine = dom.finderCuisine.value;
+      const area = dom.finderArea.value;
+      const vibe = state.finder.vibe;
+      const matchedTimeOfDay = state.matches.length > 0 ? state.matches[0].time : null;
+
+      state.finder.cuisine = cuisine;
+      state.finder.area = area;
+      state.finder.isLoading = true;
+
+      dom.findSpotsBtn.disabled = true;
+      dom.findSpotsBtnIcon.textContent = '⏳';
+      dom.findSpotsBtnText.textContent = `Scouting ${SG_AREA_META[area]?.short || area}...`;
+      dom.mapLoadingText.textContent = `Finding Top 3 spots in ${area}...`;
+      dom.mapLoadingOverlay.classList.remove('hidden');
+
+      try {
+        const spots = await fetchGeminiTop3Spots(cuisine, area, vibe, matchedTimeOfDay);
+        state.finder.spots = spots;
+        state.finder.lastResultMode = 'ai';
+        plotSpotsOnMap(spots, area);
+        renderSpotsList();
+        showToast(`Found Top 3 spots in ${SG_AREA_META[area]?.short || area}! 🇸🇬`);
+      } catch (err) {
+        const fallback = getCuratedTop3ForArea(area, cuisine, vibe);
+        state.finder.spots = fallback;
+        state.finder.lastResultMode = 'curated';
+        plotSpotsOnMap(fallback, area);
+        renderSpotsList();
+        showToast(`Showing curated Top 3 in ${SG_AREA_META[area]?.short || area} 🇸🇬`);
+      } finally {
+        state.finder.isLoading = false;
+        dom.findSpotsBtn.disabled = false;
+        dom.findSpotsBtnIcon.textContent = '✨';
+        dom.findSpotsBtnText.textContent = 'Find Fresh Top 3 Spots with AI';
+        dom.mapLoadingOverlay.classList.add('hidden');
+      }
+    }
+
+    function getCuisineIcon(cuisineName) {
+      const found = SG_CUISINES.find((c) => c.id.toLowerCase() === String(cuisineName || '').toLowerCase());
+      return found ? found.icon : '🍽️';
+    }
+
+    function buildSpotCardElement(spot, rank, { index = null, areaKey = null } = {}) {
+      const badge = SOURCE_BADGE_META[spot.source_platform] || SOURCE_BADGE_META['Google Reviews'];
+      const isPicked = state.chosenSpot && state.chosenSpot.name === spot.name;
+      const gmapsUrl = buildGoogleMapsUrl(spot);
+      const cuisineIcon = getCuisineIcon(spot.cuisine);
+
+      const card = document.createElement('article');
+      card.className = isPicked
+        ? 'rounded-2xl border-2 border-emerald-400 bg-emerald-50/35 p-4 sm:p-5 space-y-3 animate-enter transition'
+        : 'rounded-2xl border border-slate-200/85 bg-slate-50/50 hover:bg-white hover:border-slate-300/90 p-4 sm:p-5 space-y-3 animate-enter transition';
+
+      const dataAttrs = areaKey !== null
+        ? `data-overview-area="${escapeHtml(areaKey)}" data-overview-rank="${rank - 1}"`
+        : `data-map-index="${index}"`;
+      const pickAttrs = areaKey !== null
+        ? `data-overview-area="${escapeHtml(areaKey)}" data-overview-rank="${rank - 1}"`
+        : `data-pick-index="${index}"`;
+
+      card.innerHTML = `
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-start gap-3 min-w-0">
+            <div class="w-8 h-8 rounded-xl ${isPicked ? 'bg-emerald-500' : 'bg-gradient-to-br from-rose-500 to-indigo-500'} text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-xs">
+              #${rank}
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
+                ${escapeHtml(spot.name)}
+              </h3>
+              <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100 text-[11px] font-semibold">
+                  <span>📍</span>
+                  <span>${escapeHtml(spot.area_tag)}</span>
+                </span>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-100 text-[11px] font-semibold">
+                  <span>${cuisineIcon}</span>
+                  <span>${escapeHtml(spot.cuisine)}</span>
+                </span>
+                <span class="text-xs font-semibold text-amber-600">★ ${spot.rating.toFixed(1)}</span>
+                <span class="text-xs text-slate-400">•</span>
+                <span class="text-xs font-semibold text-slate-700">${escapeHtml(spot.price_tier)}</span>
+              </div>
+            </div>
+          </div>
+
+          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold shrink-0 ${badge.cls}">
+            <span>${badge.icon}</span>
+            <span>${escapeHtml(badge.label)}</span>
+          </span>
+        </div>
+
+        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+          ${escapeHtml(spot.hype_reason || spot.buzz_reason)}
+        </p>
+
+        <div class="rounded-xl bg-white border border-slate-200/70 px-3 py-2 text-xs text-slate-700 space-y-0.5">
+          <div><span class="font-bold text-rose-600">Must-try:</span> ${escapeHtml(spot.must_try)}</div>
+          <div class="text-[11px] text-slate-400">${escapeHtml(spot.address)}</div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            ${dataAttrs}
+            class="show-on-map-btn inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold px-3 py-2 transition cursor-pointer"
+          >
+            <span>🗺️</span>
+            <span>Show on Map</span>
+          </button>
+
+          <a
+            href="${gmapsUrl}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold px-3 py-2 transition"
+          >
+            <span>↗️</span>
+            <span>Open in Google Maps</span>
+          </a>
+
+          <button
+            type="button"
+            ${pickAttrs}
+            class="pick-spot-btn ml-auto inline-flex items-center justify-center gap-1.5 rounded-xl ${isPicked ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-slate-900 hover:bg-slate-800'} text-white text-xs font-bold px-3.5 py-2 transition cursor-pointer"
+          >
+            <span>${isPicked ? '✅' : '💌'}</span>
+            <span>${isPicked ? 'Picked!' : 'Pick This Spot'}</span>
+          </button>
+        </div>
+      `;
+
+      return card;
+    }
+
+    function renderSpotsList() {
+      const spots = state.finder.spots;
+      if (!spots || spots.length === 0) {
+        dom.spotsSectionHeader.classList.add('hidden');
+        dom.spotsEmptyState.classList.remove('hidden');
+        dom.spotsResultsList.classList.add('hidden');
+        dom.spotsResultsList.innerHTML = '';
+        return;
+      }
+
+      dom.spotsSectionHeader.classList.remove('hidden');
+      dom.spotsSectionTitle.textContent = `Top 3 ${state.finder.cuisine} in ${state.finder.area}`;
+      dom.spotsSourceTag.textContent = state.finder.lastResultMode === 'ai' ? '✨ AI Picked' : '🇸🇬 SG Curated';
+
+      dom.spotsEmptyState.classList.add('hidden');
+      dom.spotsResultsList.classList.remove('hidden');
+      dom.spotsResultsList.innerHTML = '';
+
+      spots.forEach((spot, index) => {
+        dom.spotsResultsList.appendChild(buildSpotCardElement(spot, index + 1, { index }));
+      });
+    }
+
+    /**
+     * Renders the 'Browse Top 3 for Every Area' overview mode covering all 6 SG areas.
+     */
+    function renderAllAreasOverview() {
+      const cuisine = state.finder.cuisine;
+      const vibe = state.finder.vibe;
+
+      dom.allAreasOverview.innerHTML = '';
+
+      SG_SPECIFIC_AREAS.forEach((areaName) => {
+        const spots = getCuratedTop3ForArea(areaName, cuisine, vibe);
+        const wrapper = document.createElement('div');
+        wrapper.className = 'rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs';
+
+        const header = document.createElement('div');
+        header.className = 'flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-gradient-to-r from-slate-50 to-indigo-50/60 border-b border-slate-200/75';
+        header.innerHTML = `
+          <div class="flex items-center gap-2">
+            <span class="text-sm">📍</span>
+            <h3 class="text-xs sm:text-sm font-extrabold text-slate-900">${escapeHtml(areaName)}</h3>
+          </div>
+          <button
+            type="button"
+            data-focus-area="${escapeHtml(areaName)}"
+            class="focus-area-map-btn inline-flex items-center gap-1 rounded-lg bg-white hover:bg-indigo-600 hover:text-white border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-indigo-700 transition cursor-pointer"
+          >
+            <span>🗺️</span>
+            <span>Focus Area on Map</span>
+          </button>
+        `;
+
+        const list = document.createElement('div');
+        list.className = 'p-3.5 sm:p-4 space-y-3';
+        spots.forEach((spot, idx) => {
+          list.appendChild(buildSpotCardElement(spot, idx + 1, { areaKey: areaName }));
+        });
+
+        wrapper.appendChild(header);
+        wrapper.appendChild(list);
+        dom.allAreasOverview.appendChild(wrapper);
+      });
+    }
+
+    function pickDateSpot(spot) {
+      state.chosenSpot = spot;
+      renderConfirmedSpotBanner();
+      if (state.finder.viewMode === 'all-areas') {
+        renderAllAreasOverview();
+      } else {
+        renderSpotsList();
+        plotSpotsOnMap(state.finder.spots, state.finder.area);
+      }
+      persistPlanFields({ chosenSpot: spot });
+      showToast(`Picked ${spot.name} for your date! 🎉`);
+      dom.confirmedSpotBanner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function renderConfirmedSpotBanner() {
+      if (!state.chosenSpot) {
+        dom.confirmedSpotBanner.classList.add('hidden');
+        return;
+      }
+
+      const spot = state.chosenSpot;
+      dom.confirmedSpotBanner.classList.remove('hidden');
+
+      if (state.matches.length > 0) {
+        const earliest = state.matches[0];
+        const fmt = formatSlot(earliest);
+        const meta = TIME_META[earliest.time];
+        dom.confirmedDateLine.textContent = `📅 ${fmt.chipDate} • ${meta.short} (${meta.range})`;
+      } else {
+        dom.confirmedDateLine.textContent = '📅 Date slot pending — add matching times below';
+      }
+
+      dom.confirmedSpotName.textContent = spot.name;
+      dom.confirmedSpotMeta.textContent = `📍 ${spot.area_tag || spot.area_mrt} • ★ ${spot.rating.toFixed(1)} • ${spot.price_tier}`;
+      dom.confirmedSpotMustTry.innerHTML = `<span class="font-semibold text-emerald-700">Must-try:</span> ${escapeHtml(spot.must_try)}`;
+      dom.confirmedSpotGmaps.href = buildGoogleMapsUrl(spot);
+    }
+
+    // =========================================================================
+    // SINGAPORE CUISINE PREFERENCES (LIVE SYNCED)
+    // =========================================================================
+
+    function getMutualCuisines() {
+      const p2Set = new Set(state.p2.cuisines);
+      return state.p1.cuisines.filter((c) => p2Set.has(c));
+    }
+
+    function renderCuisinePicker(personId) {
+      const ui = dom[personId];
+      const selected = new Set(state[personId].cuisines);
+      const otherId = personId === 'p1' ? 'p2' : 'p1';
+      const otherSelected = new Set(state[otherId].cuisines);
+
+      ui.cuisineCount.textContent = `${selected.size} selected`;
+      ui.cuisinesGrid.innerHTML = '';
+
+      SG_CUISINES.forEach((c) => {
+        const isSelected = selected.has(c.id);
+        const isMutual = isSelected && otherSelected.has(c.id);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.person = personId;
+        btn.dataset.cuisine = c.id;
+
+        let cls = 'cuisine-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ';
+        if (isMutual) {
+          cls += 'bg-gradient-to-r from-rose-500 to-indigo-500 text-white border-transparent shadow-xs';
+        } else if (isSelected) {
+          cls += personId === 'p1'
+            ? 'bg-rose-50 text-rose-700 border-rose-300'
+            : 'bg-indigo-50 text-indigo-700 border-indigo-300';
+        } else {
+          cls += 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200/80';
+        }
+
+        btn.className = cls;
+        btn.innerHTML = `${isMutual ? '<span>✨</span>' : ''}<span>${c.icon}</span><span>${escapeHtml(c.id)}</span>`;
+        ui.cuisinesGrid.appendChild(btn);
+      });
+    }
+
+    function renderMutualCravings() {
+      const mutual = getMutualCuisines();
+
+      if (mutual.length === 0) {
+        dom.mutualCravingsCard.classList.add('hidden');
+        dom.mutualCravingsList.innerHTML = '';
+        return;
+      }
+
+      dom.mutualCravingsCard.classList.remove('hidden');
+      dom.mutualCravingsList.innerHTML = '';
+
+      mutual.forEach((cuisineId) => {
+        const meta = SG_CUISINES.find((c) => c.id === cuisineId) || { icon: '🍽️' };
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.dataset.mutualCuisine = cuisineId;
+        chip.className = 'mutual-craving-chip inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-rose-50 border border-rose-200/90 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-2xs transition cursor-pointer';
+        chip.innerHTML = `<span>✨</span><span>${meta.icon}</span><span>${escapeHtml(cuisineId)}</span>`;
+        dom.mutualCravingsList.appendChild(chip);
+      });
+
+      // Auto-select first mutual cuisine in the Food Map Finder if user hasn't manually changed it
+      if (!state.finder.userTouchedCuisine && dom.finderCuisine.value !== mutual[0]) {
+        state.finder.cuisine = mutual[0];
+        dom.finderCuisine.value = mutual[0];
+      }
+    }
+
+    function toggleCuisine(personId, cuisineId) {
+      const current = state[personId].cuisines;
+      const updated = current.includes(cuisineId)
+        ? current.filter((c) => c !== cuisineId)
+        : [...current, cuisineId];
+
+      state[personId].cuisines = updated;
+      renderCuisinePicker('p1');
+      renderCuisinePicker('p2');
+      renderMutualCravings();
+
+      const fieldKey = personId === 'p1' ? 'p1Cuisines' : 'p2Cuisines';
+      persistPlanFields({ [fieldKey]: updated });
+    }
+
+    // =========================================================================
+    // UI RENDERING & ROLE HIGHLIGHTING
+    // =========================================================================
+
+    function applyRoleHighlight() {
+      const isP1 = state.activeRole === 'p1';
+      const p1Name = getDisplayName('p1');
+      const p2Name = getDisplayName('p2');
+
+      // Toggle buttons styling
+      if (isP1) {
+        dom.roleP1Btn.className = 'flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-bold bg-white text-rose-600 shadow-sm transition cursor-pointer';
+        dom.roleP2Btn.className = 'flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-800 transition cursor-pointer';
+      } else {
+        dom.roleP1Btn.className = 'flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-800 transition cursor-pointer';
+        dom.roleP2Btn.className = 'flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-bold bg-white text-indigo-600 shadow-sm transition cursor-pointer';
+      }
+
+      // Highlight active person's card and put it first visually
+      if (isP1) {
+        dom.p1.card.style.order = '1';
+        dom.p2.card.style.order = '2';
+        dom.p1.card.classList.add('shadow-activeRose', 'border-rose-200');
+        dom.p1.card.classList.remove('opacity-90');
+        dom.p2.card.classList.remove('shadow-activeIndigo', 'border-indigo-200');
+        dom.p2.card.classList.add('opacity-90');
+
+        dom.p1.activePill.classList.remove('hidden');
+        dom.p1.activePill.classList.add('inline-flex');
+        dom.p2.activePill.classList.add('hidden');
+        dom.p2.activePill.classList.remove('inline-flex');
+
+        dom.p1.helperText.innerHTML = 'Pick a year, month, day, and time of day, then click <strong>Add Free Slot</strong>.';
+        dom.p2.helperText.innerHTML = `Live updates from <span class="font-semibold text-slate-700">${escapeHtml(p2Name)}</span> (you can also switch to edit).`;
+      } else {
+        dom.p2.card.style.order = '1';
+        dom.p1.card.style.order = '2';
+        dom.p2.card.classList.add('shadow-activeIndigo', 'border-indigo-200');
+        dom.p2.card.classList.remove('opacity-90');
+        dom.p1.card.classList.remove('shadow-activeRose', 'border-rose-200');
+        dom.p1.card.classList.add('opacity-90');
+
+        dom.p2.activePill.classList.remove('hidden');
+        dom.p2.activePill.classList.add('inline-flex');
+        dom.p1.activePill.classList.add('hidden');
+        dom.p1.activePill.classList.remove('inline-flex');
+
+        dom.p2.helperText.innerHTML = 'Pick a year, month, day, and time of day, then click <strong>Add Free Slot</strong>.';
+        dom.p1.helperText.innerHTML = `Live updates from <span class="font-semibold text-slate-700">${escapeHtml(p1Name)}</span> (you can also switch to edit).`;
+      }
+
+      updateEmptyPlaceholders();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function updateNameLabels() {
+      const p1Label = getDisplayName('p1');
+      const p2Label = getDisplayName('p2');
+
+      dom.p1.titleName.textContent = p1Label;
+      dom.p2.titleName.textContent = p2Label;
+      dom.roleP1Label.textContent = p1Label;
+      dom.roleP2Label.textContent = p2Label;
+
+      applyRoleHighlight();
+    }
+
+    function updateEmptyPlaceholders() {
+      const p1Label = getDisplayName('p1');
+      const p2Label = getDisplayName('p2');
+
+      dom.p1.empty.textContent = state.activeRole === 'p1'
+        ? 'No free slots added yet. Pick a date & time above!'
+        : `Waiting for ${p1Label} to add their times...`;
+
+      dom.p2.empty.textContent = state.activeRole === 'p2'
+        ? 'No free slots added yet. Pick a date & time above!'
+        : `Waiting for ${p2Label} to add their times...`;
+    }
+
+    function clearWarning(personId) {
+      dom[personId].warning.textContent = '';
+      dom[personId].warning.classList.add('hidden');
+    }
+
+    function showDuplicateWarning(personId, message) {
+      const warn = dom[personId].warning;
+      warn.textContent = message;
+      warn.classList.remove('hidden');
+
+      const btn = dom[personId].addBtn;
+      btn.classList.remove('animate-shake');
+      void btn.offsetWidth;
+      btn.classList.add('animate-shake');
+    }
+
+    function renderSlotsList(personId) {
+      const ui = dom[personId];
+      const slots = state[personId].slots;
+      const count = slots.length;
+
+      ui.countBadge.textContent = `${count} ${count === 1 ? 'slot' : 'slots'}`;
+
+      if (count === 0) {
+        ui.empty.classList.remove('hidden');
+        ui.list.classList.add('hidden');
+        ui.list.classList.remove('flex');
+        ui.list.innerHTML = '';
+        return;
+      }
+
+      ui.empty.classList.add('hidden');
+      ui.list.classList.remove('hidden');
+      ui.list.classList.add('flex');
+      ui.list.innerHTML = '';
+
+      // Highlight slots that overlap with the partner
+      const otherId = personId === 'p1' ? 'p2' : 'p1';
+      const otherKeys = new Set(state[otherId].slots.map(slotKey));
+
+      slots.forEach((slot, idx) => {
+        const fmt = formatSlot(slot);
+        const meta = TIME_META[slot.time];
+        const isMatched = otherKeys.has(slotKey(slot));
+
+        const li = document.createElement('li');
+        li.className = isMatched
+          ? 'inline-flex items-center gap-2 bg-emerald-50/70 border border-emerald-300/80 rounded-xl pl-3 pr-1.5 py-1.5 text-xs sm:text-sm text-slate-800 shadow-2xs'
+          : 'inline-flex items-center gap-2 bg-slate-50 border border-slate-200/90 rounded-xl pl-3 pr-1.5 py-1.5 text-xs sm:text-sm text-slate-700 shadow-2xs';
+
+        li.innerHTML = `
+          ${isMatched ? '<span title="Both free!" class="text-xs">✨</span>' : ''}
+          <span class="font-semibold text-slate-800">${fmt.chipDate}</span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-xs font-semibold ${meta.badgeClass}">
+            <span>${meta.icon}</span>
+            <span>${meta.short}</span>
+          </span>
+          <button
+            type="button"
+            aria-label="Remove slot"
+            data-person="${personId}"
+            data-index="${idx}"
+            class="remove-slot-btn w-6 h-6 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition cursor-pointer"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        `;
+        ui.list.appendChild(li);
+      });
+    }
+
+    function computeMatches() {
+      const p1Keys = new Set(state.p1.slots.map(slotKey));
+      const matched = [];
+      const seen = new Set();
+
+      for (const slot of state.p2.slots) {
+        const key = slotKey(slot);
+        if (p1Keys.has(key) && !seen.has(key)) {
+          seen.add(key);
+          matched.push(slot);
+        }
+      }
+
+      matched.sort(compareSlots);
+      state.matches = matched;
+    }
+
+    function renderLiveResults() {
+      computeMatches();
+
+      const p1Name = getDisplayName('p1');
+      const p2Name = getDisplayName('p2');
+      const p1Count = state.p1.slots.length;
+      const p2Count = state.p2.slots.length;
+
+      if (state.matches.length === 0) {
+        dom.matchCard.classList.add('hidden');
+        dom.noMatchCard.classList.remove('hidden');
+        dom.finderTimeHint.classList.add('hidden');
+
+        if (p1Count === 0 && p2Count === 0) {
+          dom.noMatchIcon.textContent = '🗓️';
+          dom.noMatchTitle.textContent = 'Ready to plan your next date';
+          dom.noMatchText.textContent = `Add your free slots below and share the invite link with ${p2Name}. Your earliest match will appear here live!`;
+        } else if (p1Count === 0) {
+          dom.noMatchIcon.textContent = '⏳';
+          dom.noMatchTitle.textContent = `Waiting for ${p1Name}`;
+          dom.noMatchText.textContent = `${p2Name} has added ${p2Count} ${p2Count === 1 ? 'slot' : 'slots'}. Once ${p1Name} adds their availability, we'll find your earliest date automatically.`;
+        } else if (p2Count === 0) {
+          dom.noMatchIcon.textContent = '⏳';
+          dom.noMatchTitle.textContent = `Waiting for ${p2Name}`;
+          dom.noMatchText.textContent = `${p1Name} has added ${p1Count} ${p1Count === 1 ? 'slot' : 'slots'}. Share the invite link above so ${p2Name} can add their times!`;
+        } else {
+          dom.noMatchIcon.textContent = '🔍';
+          dom.noMatchTitle.textContent = 'No overlapping dates yet';
+          dom.noMatchText.textContent = `${p1Name} and ${p2Name} don't share a matching day & time period yet. Add a few more options below to find a match!`;
+        }
+        return;
+      }
+
+      // Celebratory Earliest Match Card
+      dom.noMatchCard.classList.add('hidden');
+      dom.matchCard.classList.remove('hidden');
+
+      const earliest = state.matches[0];
+      const fmt = formatSlot(earliest);
+      const meta = TIME_META[earliest.time];
+
+      dom.resSummaryLine.textContent = `${fmt.chipDate} • ${meta.short} (${meta.range})`;
+      dom.resCoupleNote.textContent = `${meta.icon} Both ${p1Name} & ${p2Name} are free!`;
+
+      // Show matched time-of-day badge on SG Food Map Finder
+      dom.finderTimeHint.textContent = `${meta.icon} Tailored for ${meta.short}`;
+      dom.finderTimeHint.classList.remove('hidden');
+
+      // Additional Matching Options
+      const others = state.matches.slice(1);
+      if (others.length === 0) {
+        dom.otherMatchesWrap.classList.add('hidden');
+        dom.otherMatchesList.innerHTML = '';
+      } else {
+        dom.otherMatchesWrap.classList.remove('hidden');
+        dom.otherMatchesList.innerHTML = '';
+
+        others.forEach((slot) => {
+          const oFmt = formatSlot(slot);
+          const oMeta = TIME_META[slot.time];
+
+          const li = document.createElement('li');
+          li.className = 'flex items-center justify-between gap-3 rounded-xl bg-slate-50 border border-slate-200/75 px-4 py-3';
+          li.innerHTML = `
+            <span class="text-sm font-semibold text-slate-800">${oFmt.chipDate}</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${oMeta.badgeClass}">
+              <span>${oMeta.icon}</span>
+              <span>${oMeta.short} (${oMeta.range})</span>
+            </span>
+          `;
+          dom.otherMatchesList.appendChild(li);
+        });
+      }
+    }
+
+    function renderAll() {
+      updateNameLabels();
+      renderSlotsList('p1');
+      renderSlotsList('p2');
+      renderCuisinePicker('p1');
+      renderCuisinePicker('p2');
+      renderMutualCravings();
+      renderLiveResults();
+      renderConfirmedSpotBanner();
+      if (state.finder.viewMode === 'all-areas') {
+        renderAllAreasOverview();
+      } else if (state.finder.spots.length > 0) {
+        renderSpotsList();
+        plotSpotsOnMap(state.finder.spots, state.finder.area);
+      }
+    }
+
+    // =========================================================================
+    // EVENT HANDLERS
+    // =========================================================================
+
+    function bindPersonEvents(personId) {
+      const ui = dom[personId];
+
+      // Name sync (debounced to Firestore)
+      ui.nameInput.addEventListener('input', (e) => {
+        state[personId].name = e.target.value;
+        updateNameLabels();
+        renderLiveResults();
+
+        clearTimeout(state.nameDebounce[personId]);
+        state.nameDebounce[personId] = setTimeout(() => {
+          const fieldKey = personId === 'p1' ? 'p1Name' : 'p2Name';
+          persistPlanFields({ [fieldKey]: state[personId].name });
+        }, 350);
+      });
+
+      // Year & Month change -> recalculate days (leap-year aware)
+      ui.year.addEventListener('change', () => {
+        syncDaysDropdown(personId);
+        clearWarning(personId);
+      });
+
+      ui.month.addEventListener('change', () => {
+        syncDaysDropdown(personId);
+        clearWarning(personId);
+      });
+
+      ui.day.addEventListener('change', () => clearWarning(personId));
+      ui.time.addEventListener('change', () => clearWarning(personId));
+
+      // Add Free Slot
+      ui.addBtn.addEventListener('click', () => {
+        clearWarning(personId);
+
+        const newSlot = {
+          year: Number(ui.year.value),
+          month: Number(ui.month.value),
+          day: Number(ui.day.value),
+          time: ui.time.value,
+        };
+
+        const key = slotKey(newSlot);
+        const exists = state[personId].slots.some((s) => slotKey(s) === key);
+
+        if (exists) {
+          showDuplicateWarning(personId, 'This date & time is already added.');
+          showToast('That slot is already in the list!', 'error');
+          return;
+        }
+
+        const updatedSlots = [...state[personId].slots, newSlot].sort(compareSlots);
+        state[personId].slots = updatedSlots;
+        renderAll();
+
+        const fieldKey = personId === 'p1' ? 'p1Slots' : 'p2Slots';
+        persistPlanFields({ [fieldKey]: updatedSlots });
+      });
+
+      // Remove Free Slot (delegated)
+      ui.list.addEventListener('click', (e) => {
+        const btn = e.target.closest('.remove-slot-btn');
+        if (!btn) return;
+        const idx = Number(btn.dataset.index);
+        if (!Number.isInteger(idx)) return;
+        const updatedSlots = state[personId].slots.filter((_, i) => i !== idx);
+        state[personId].slots = updatedSlots;
+        renderAll();
+        const fieldKey = personId === 'p1' ? 'p1Slots' : 'p2Slots';
+        persistPlanFields({ [fieldKey]: updatedSlots });
+      });
+
+      // Toggle Singapore Cuisine Preference (delegated)
+      ui.cuisinesGrid.addEventListener('click', (e) => {
+        const pill = e.target.closest('.cuisine-pill');
+        if (!pill) return;
+        toggleCuisine(personId, pill.dataset.cuisine);
+      });
+    }
+
+    // Mutual Cravings Chip -> Select Cuisine, Instantly Update & Scroll to Food Finder
+    dom.mutualCravingsList.addEventListener('click', (e) => {
+      const chip = e.target.closest('.mutual-craving-chip');
+      if (!chip) return;
+      const cuisineId = chip.dataset.mutualCuisine;
+      state.finder.cuisine = cuisineId;
+      state.finder.userTouchedCuisine = true;
+      dom.finderCuisine.value = cuisineId;
+      applyInstantFilterUpdate();
+      document.getElementById('food-finder-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      showToast(`Selected ${cuisineId} in SG Food Map Finder!`);
+    });
+
+    // Food Map Finder View Mode Switcher
+    dom.finderModeSingleBtn.addEventListener('click', () => {
+      state.finder.viewMode = 'single';
+      applyFinderViewModeUI();
+      applyInstantFilterUpdate();
+    });
+
+    dom.finderModeAllBtn.addEventListener('click', () => {
+      state.finder.viewMode = 'all-areas';
+      applyFinderViewModeUI();
+      applyInstantFilterUpdate();
+    });
+
+    // Food Map Finder Controls (Instant update on switch!)
+    dom.finderCuisine.addEventListener('change', (e) => {
+      state.finder.cuisine = e.target.value;
+      state.finder.userTouchedCuisine = true;
+      applyInstantFilterUpdate();
+    });
+
+    dom.finderArea.addEventListener('change', (e) => {
+      state.finder.area = e.target.value;
+      state.finder.viewMode = 'single';
+      applyFinderViewModeUI();
+      applyInstantFilterUpdate({ announceToast: true });
+    });
+
+    dom.finderAreaPills.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-area]');
+      if (!btn) return;
+      state.finder.area = btn.dataset.area;
+      dom.finderArea.value = btn.dataset.area;
+      state.finder.viewMode = 'single';
+      applyFinderViewModeUI();
+      applyInstantFilterUpdate({ announceToast: true });
+    });
+
+    dom.finderVibeGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-vibe]');
+      if (!btn) return;
+      state.finder.vibe = btn.dataset.vibe;
+      renderVibePills();
+      applyInstantFilterUpdate();
+    });
+
+    dom.findSpotsBtn.addEventListener('click', handleFindTop3Spots);
+
+    // Single-Area Top 3 Suggestion Cards Delegated Actions
+    dom.spotsResultsList.addEventListener('click', (e) => {
+      const mapBtn = e.target.closest('.show-on-map-btn');
+      if (mapBtn) {
+        focusSpotOnMap(Number(mapBtn.dataset.mapIndex));
+        return;
+      }
+
+      const pickBtn = e.target.closest('.pick-spot-btn');
+      if (pickBtn) {
+        const spot = state.finder.spots[Number(pickBtn.dataset.pickIndex)];
+        if (spot) pickDateSpot(spot);
+      }
+    });
+
+    // All-6-Areas Overview Delegated Actions (Focus Area / Show Spot on Map / Pick Spot)
+    dom.allAreasOverview.addEventListener('click', (e) => {
+      const focusAreaBtn = e.target.closest('.focus-area-map-btn');
+      if (focusAreaBtn) {
+        const areaName = focusAreaBtn.dataset.focusArea;
+        state.finder.area = areaName;
+        dom.finderArea.value = areaName;
+        const areaSpots = getCuratedTop3ForArea(areaName, state.finder.cuisine, state.finder.vibe);
+        state.finder.spots = areaSpots;
+        plotSpotsOnMap(areaSpots, areaName);
+        document.getElementById('sg-food-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showToast(`Pinned Top 3 in ${SG_AREA_META[areaName]?.short || areaName} 📍`);
+        return;
+      }
+
+      const mapBtn = e.target.closest('.show-on-map-btn');
+      if (mapBtn && mapBtn.dataset.overviewArea) {
+        const areaName = mapBtn.dataset.overviewArea;
+        const rankIdx = Number(mapBtn.dataset.overviewRank);
+        const areaSpots = getCuratedTop3ForArea(areaName, state.finder.cuisine, state.finder.vibe);
+        state.finder.spots = areaSpots;
+        plotSpotsOnMap(areaSpots, areaName);
+        setTimeout(() => focusSpotOnMap(rankIdx), 150);
+        return;
+      }
+
+      const pickBtn = e.target.closest('.pick-spot-btn');
+      if (pickBtn && pickBtn.dataset.overviewArea) {
+        const areaName = pickBtn.dataset.overviewArea;
+        const rankIdx = Number(pickBtn.dataset.overviewRank);
+        const areaSpots = getCuratedTop3ForArea(areaName, state.finder.cuisine, state.finder.vibe);
+        if (areaSpots[rankIdx]) pickDateSpot(areaSpots[rankIdx]);
+      }
+    });
+
+    // Clear / Change Confirmed Date Spot
+    dom.clearChosenSpotBtn.addEventListener('click', () => {
+      state.chosenSpot = null;
+      renderConfirmedSpotBanner();
+      if (state.finder.viewMode === 'all-areas') {
+        renderAllAreasOverview();
+      } else {
+        renderSpotsList();
+        plotSpotsOnMap(state.finder.spots, state.finder.area);
+      }
+      persistPlanFields({ chosenSpot: null });
+      document.getElementById('food-finder-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    // Role Switcher
+    dom.roleP1Btn.addEventListener('click', () => {
+      state.activeRole = 'p1';
+      applyRoleHighlight();
+    });
+
+    dom.roleP2Btn.addEventListener('click', () => {
+      state.activeRole = 'p2';
+      applyRoleHighlight();
+    });
+
+    // Copy Invite Link
+    dom.copyInviteBtn.addEventListener('click', () => {
+      const inviteUrl = getInviteUrl();
+      const copied = copyToClipboard(inviteUrl);
+      showToast(copied ? 'Invite link copied! Send it to your partner 🔗' : `Share code: ${state.planCode}`);
+    });
+
+    // Copy Plan Code
+    dom.copyCodeBtn.addEventListener('click', () => {
+      const copied = copyToClipboard(state.planCode);
+      showToast(copied ? `Plan Code ${state.planCode} copied!` : `Plan Code: ${state.planCode}`);
+    });
+
+    // Join Plan by Code
+    function handleJoinCode() {
+      const code = normalizeCode(dom.joinCodeInput.value);
+      if (code.length !== 6) {
+        showToast('Enter a 6-character Plan Code to join.', 'error');
+        dom.joinCodeInput.focus();
+        return;
+      }
+      dom.joinCodeInput.value = '';
+      state.activeRole = 'p2';
+      applyRoleHighlight();
+      connectToPlan(code, { isCreatingNew: false });
+      showToast(`Joined plan ${code}!`);
+    }
+
+    dom.joinCodeBtn.addEventListener('click', handleJoinCode);
+    dom.joinCodeInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleJoinCode();
+    });
+
+    // Start New Plan
+    dom.newPlanBtn.addEventListener('click', () => {
+      const freshCode = generatePlanCode();
+      state.activeRole = 'p1';
+      state.p1 = { name: 'Me', slots: [], cuisines: [] };
+      state.p2 = { name: 'Partner', slots: [], cuisines: [] };
+      state.chosenSpot = null;
+      state.finder.userTouchedCuisine = false;
+      state.finder.spots = [];
+      dom.p1.nameInput.value = 'Me';
+      dom.p2.nameInput.value = 'Partner';
+      applyRoleHighlight();
+      plotSpotsOnMap([]);
+      renderSpotsList();
+      connectToPlan(freshCode, { isCreatingNew: true });
+      showToast(`Created new plan ${freshCode}!`);
+    });
+
+    // Helper to build shareable date + restaurant summary text
+    function copyDateSummaryToClipboard() {
+      const p1Name = getDisplayName('p1');
+      const p2Name = getDisplayName('p2');
+      let text = `💌 Our Date Plan (${p1Name} & ${p2Name})`;
+
+      if (state.matches.length > 0) {
+        const earliest = state.matches[0];
+        const fmt = formatSlot(earliest);
+        const meta = TIME_META[earliest.time];
+        text += `\n📅 ${fmt.chipDate} • ${meta.short} (${meta.range})`;
+      }
+
+      if (state.chosenSpot) {
+        text += `\n🍽️ ${state.chosenSpot.name} (${state.chosenSpot.area_mrt})`;
+        text += `\n✨ Must-try: ${state.chosenSpot.must_try}`;
+        text += `\n📍 ${buildGoogleMapsUrl(state.chosenSpot)}`;
+      }
+
+      if (state.matches.length > 1) {
+        text += `\n\nOther matching dates:`;
+        state.matches.slice(1).forEach((s) => {
+          const sf = formatSlot(s);
+          const sm = TIME_META[s.time];
+          text += `\n• ${sf.chipDate} — ${sm.short}`;
+        });
+      }
+
+      const copied = copyToClipboard(text);
+      showToast(copied ? 'Date plan copied! Paste it in chat 💬' : 'Could not copy automatically.');
+    }
+
+    // Copy Earliest Date Summary
+    dom.copyDateBtn.addEventListener('click', () => {
+      if (state.matches.length === 0) return;
+      copyDateSummaryToClipboard();
+    });
+
+    // Copy Full Confirmed Plan
+    dom.copyFullPlanBtn.addEventListener('click', copyDateSummaryToClipboard);
+
+    // Clear All Slots (Safe two-tap confirm — no browser confirm())
+    dom.clearPlanBtn.addEventListener('click', () => {
+      if (!state.clearArmed) {
+        state.clearArmed = true;
+        dom.clearPlanBtn.textContent = 'Confirm Clear?';
+        dom.clearPlanBtn.classList.add('bg-rose-50', 'border-rose-300', 'text-rose-600');
+
+        state.clearTimer = setTimeout(() => {
+          state.clearArmed = false;
+          dom.clearPlanBtn.textContent = 'Clear All Slots';
+          dom.clearPlanBtn.classList.remove('bg-rose-50', 'border-rose-300', 'text-rose-600');
+        }, 3200);
+        return;
+      }
+
+      clearTimeout(state.clearTimer);
+      state.clearArmed = false;
+      dom.clearPlanBtn.textContent = 'Clear All Slots';
+      dom.clearPlanBtn.classList.remove('bg-rose-50', 'border-rose-300', 'text-rose-600');
+
+      state.p1.slots = [];
+      state.p2.slots = [];
+      renderAll();
+      persistPlanFields({ p1Slots: [], p2Slots: [] });
+      showToast('All slots cleared for this plan.');
+    });
+
+    // =========================================================================
+    // BOOTSTRAP
+    // =========================================================================
+    initDropdownsForPerson('p1');
+    initDropdownsForPerson('p2');
+    initFoodFinderControls();
+    initFoodMap();
+    applyInstantFilterUpdate();
+    bindPersonEvents('p1');
+    bindPersonEvents('p2');
+    initFirebaseAndPlan();
+  </script>
+</body>
+</html>
